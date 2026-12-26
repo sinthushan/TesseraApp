@@ -209,3 +209,49 @@ def make_company():
         return provision_tenant(NewCompany(**fields))
 
     return _make
+
+
+class FakeStripe:
+    """In-memory stand-in for the Stripe objects billing code reads and writes.
+
+    Tests set a subscription's *current* state here; webhook payloads can then be stale or
+    out of order, exactly as real deliveries can be, and the code must still converge."""
+
+    PRICE = "price_test_per_user"
+
+    def __init__(self) -> None:
+        self.subscriptions: dict[str, dict] = {}
+        self.modified: list[dict] = []
+        self.fail_modify = False
+
+    def add_subscription(self, sub_id: str, status: str = "active", quantity: int = 1,
+                         extra_items: list[dict] | None = None) -> dict:
+        items = [{"id": f"si_{sub_id}", "quantity": quantity, "price": {"id": self.PRICE}}]
+        sub = {"id": sub_id, "status": status, "items": {"data": items + (extra_items or [])}}
+        self.subscriptions[sub_id] = sub
+        return sub
+
+    def retrieve(self, sub_id: str, **_: object) -> dict:
+        if sub_id not in self.subscriptions:
+            self.add_subscription(sub_id)
+        return self.subscriptions[sub_id]
+
+    def modify_item(self, item_id: str, **kwargs: object) -> dict:
+        import stripe
+
+        if self.fail_modify:
+            raise stripe.APIConnectionError("Stripe is unreachable (test)")
+        self.modified.append({"item": item_id, **kwargs})
+        for sub in self.subscriptions.values():
+            for item in sub["items"]["data"]:
+                if item["id"] == item_id:
+                    item["quantity"] = kwargs["quantity"]
+        return {"id": item_id}
+
+
+@pytest.fixture
+def fake_stripe(monkeypatch):
+    fake = FakeStripe()
+    monkeypatch.setattr("stripe.Subscription.retrieve", fake.retrieve)
+    monkeypatch.setattr("stripe.SubscriptionItem.modify", fake.modify_item)
+    return fake

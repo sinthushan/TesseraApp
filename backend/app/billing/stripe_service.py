@@ -2,20 +2,50 @@
 
 Stripe stores billing data (company name, admin email, card) outside Canada. It never
 receives ticket content. This is the disclosed exception on Tessera's data-location page.
+
+Rules this module follows (from Stripe's integration plan):
+- A webhook says *something happened*; the current state lives on the Stripe object. Every
+  handler retrieves the subscription fresh and stores that, so duplicate, late or
+  out-of-order events all converge on the same result.
+- An event for a company that doesn't exist yet raises NotReady; the webhook route answers
+  503 so Stripe redelivers it later instead of the event being lost.
+- Tessera's active-user count is the source of truth for seats. The portal can't change
+  quantity, and every subscription event re-syncs it, which repairs any missed update.
 """
 
+import hashlib
 import logging
+from typing import Any
 
 import stripe
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.db import PublicSession, tenant_session
+from app.core.email import send_email
 from app.public.models import Tenant
 from app.public.provisioning import NewCompany, provision_tenant
-from app.tenant.models import User, UserStatus
+from app.tenant.models import User, UserRole, UserStatus
 
 log = logging.getLogger(__name__)
+
+# Statuses after which nothing should be synced: the subscription is over.
+TERMINAL_STATUSES = {"canceled", "incomplete_expired"}
+
+
+class NotReady(Exception):
+    """The event refers to a company Tessera hasn't finished creating. Stripe should retry."""
+
+
+# ---------- sign-up ----------
+
+
+def checkout_idempotency_key(*, email: str, slug: str, company_name: str, admin_name: str) -> str:
+    """Same sign-up details -> same key -> Stripe returns the same Checkout Session, so a
+    double-click or a second tab can't start a second paid subscription. Changed details
+    get a new key (Stripe rejects a reused key with different parameters)."""
+    material = "\x1f".join([email.lower(), slug, company_name, admin_name])
+    return "checkout:" + hashlib.sha256(material.encode()).hexdigest()
 
 
 def create_checkout_session(
@@ -24,6 +54,9 @@ def create_checkout_session(
     settings = get_settings()
     session = stripe.checkout.Session.create(
         api_key=settings.stripe_secret_key,
+        idempotency_key=checkout_idempotency_key(
+            email=email, slug=slug, company_name=company_name, admin_name=admin_name
+        ),
         mode="subscription",
         line_items=[{"price": settings.stripe_price_id, "quantity": 1}],
         customer_email=email,
@@ -36,9 +69,15 @@ def create_checkout_session(
             "slug": slug,
             "admin_name": admin_name,
         },
-        subscription_data={"metadata": {"slug": slug}},
+        subscription_data={"metadata": {"slug": slug}, "billing_mode": {"type": "flexible"}},
+        # Tessera is the merchant of record (we handle GST/HST). Set explicitly: Stripe
+        # accounts can default Managed Payments to on, which would make Stripe the seller.
+        managed_payments={"enabled": False},
     )
     return session["url"]
+
+
+# ---------- webhooks ----------
 
 
 def handle_event(event: dict) -> None:
@@ -50,8 +89,16 @@ def handle_event(event: dict) -> None:
         _on_checkout_completed(obj)
     elif event_type in ("customer.subscription.updated", "customer.subscription.deleted"):
         _on_subscription_changed(obj)
+    elif event_type == "invoice.paid":
+        _on_invoice(obj, failed=False)
+    elif event_type == "invoice.payment_failed":
+        _on_invoice(obj, failed=True)
     else:
         log.debug("Ignoring Stripe event %s", event_type)
+
+
+def _retrieve_subscription(subscription_id: str) -> Any:
+    return stripe.Subscription.retrieve(subscription_id, api_key=get_settings().stripe_secret_key)
 
 
 def _on_checkout_completed(checkout: dict) -> None:
@@ -66,21 +113,87 @@ def _on_checkout_completed(checkout: dict) -> None:
             stripe_checkout_session_id=checkout["id"],
         )
     )
+    subscription_id = checkout.get("subscription")
+    # Store the subscription's real status: a bank debit can complete Checkout before the
+    # money arrives, and the subscription then reads "incomplete", not "active".
+    status = _retrieve_subscription(subscription_id)["status"] if subscription_id else None
     with PublicSession.begin() as session:
         row = session.get_one(Tenant, tenant.id)
         row.stripe_customer_id = checkout.get("customer")
-        row.stripe_subscription_id = checkout.get("subscription")
+        row.stripe_subscription_id = subscription_id
+        if status:
+            row.subscription_status = status
+
+
+def _tenant_for_subscription(session, subscription_id: str) -> Tenant | None:
+    return session.scalars(
+        select(Tenant).where(Tenant.stripe_subscription_id == subscription_id)
+    ).first()
+
+
+def _refresh_subscription(subscription_id: str, *, tessera_owned: bool) -> Tenant | None:
+    """Fetch the subscription from Stripe and store its current status on the company."""
+    with PublicSession.begin() as session:
+        tenant = _tenant_for_subscription(session, subscription_id)
+        if tenant is None:
+            if tessera_owned:
+                raise NotReady(f"Subscription {subscription_id} has no company yet")
+            log.info("Ignoring subscription %s: not created by Tessera", subscription_id)
+            return None
+        tenant.subscription_status = _retrieve_subscription(subscription_id)["status"]
+        session.flush()
+        session.expunge(tenant)
+        return tenant
 
 
 def _on_subscription_changed(subscription: dict) -> None:
-    with PublicSession.begin() as session:
-        tenant = session.scalars(
-            select(Tenant).where(Tenant.stripe_subscription_id == subscription["id"])
-        ).first()
-        if tenant is None:
-            log.warning("Subscription %s has no matching company", subscription["id"])
-            return
-        tenant.subscription_status = subscription["status"]
+    # Only the ID and our own metadata are trusted from the payload; state is fetched fresh.
+    tessera_owned = bool((subscription.get("metadata") or {}).get("slug"))
+    tenant = _refresh_subscription(subscription["id"], tessera_owned=tessera_owned)
+    if tenant is not None and tenant.subscription_status not in TERMINAL_STATUSES:
+        sync_seat_count(tenant)  # repairs a seat update that failed earlier
+
+
+def _invoice_subscription(invoice: dict) -> tuple[str | None, bool]:
+    """The invoice's subscription ID, and whether Tessera created that subscription.
+    Invoices carry a snapshot of the subscription's metadata, including our slug.
+    Newer API versions moved both under parent.subscription_details."""
+    parent = invoice.get("parent") or {}
+    details = parent.get("subscription_details") or invoice.get("subscription_details") or {}
+    subscription_id = details.get("subscription") or invoice.get("subscription")
+    tessera_owned = bool((details.get("metadata") or {}).get("slug"))
+    return subscription_id, tessera_owned
+
+
+def _on_invoice(invoice: dict, *, failed: bool) -> None:
+    subscription_id, tessera_owned = _invoice_subscription(invoice)
+    if not subscription_id:
+        return  # a one-off invoice, not a Tessera subscription
+    tenant = _refresh_subscription(subscription_id, tessera_owned=tessera_owned)
+    if tenant is not None and failed:
+        _email_admins_payment_failed(tenant)
+
+
+def _email_admins_payment_failed(tenant: Tenant) -> None:
+    settings = get_settings()
+    billing_url = settings.company_url(tenant.slug, "/admin/billing")
+    with tenant_session(tenant.schema_name) as db:
+        admins = db.scalars(
+            select(User.email).where(
+                User.role == UserRole.COMPANY_ADMIN, User.status == UserStatus.ACTIVE
+            )
+        ).all()
+    for email in admins:
+        send_email(
+            email,
+            "Tessera payment failed",
+            f"We couldn't charge the card on file for {tenant.name}'s Tessera subscription.\n"
+            f"Stripe will retry automatically. To avoid losing access, update your payment\n"
+            f"method here: {billing_url}\n",
+        )
+
+
+# ---------- seats ----------
 
 
 def active_user_count(schema_name: str) -> int:
@@ -93,21 +206,41 @@ def active_user_count(schema_name: str) -> int:
         )
 
 
+def _seat_item(subscription: dict, price_id: str) -> dict:
+    """The subscription item for seats. Found by price, because a subscription can also
+    carry other items (API-key add-ons in Milestone 6)."""
+    for item in subscription["items"]["data"]:
+        if item["price"]["id"] == price_id:
+            return item
+    raise LookupError(f"Subscription {subscription['id']} has no seat item for {price_id}")
+
+
 def sync_seat_count(tenant: Tenant) -> int | None:
-    """Set the Stripe subscription quantity to the number of active users.
-    Called whenever a user is approved or deactivated. Returns the new quantity."""
+    """Set the Stripe seat quantity to the number of active users and return it.
+
+    Called when a user is approved or deactivated, and on every subscription event. Setting
+    an absolute quantity is naturally idempotent, so repeating it is always safe."""
     settings = get_settings()
     if not tenant.stripe_subscription_id or not settings.stripe_secret_key:
         return None
     quantity = max(active_user_count(tenant.schema_name), 1)
-    subscription = stripe.Subscription.retrieve(
-        tenant.stripe_subscription_id, api_key=settings.stripe_secret_key
-    )
-    item_id = subscription["items"]["data"][0]["id"]
-    stripe.SubscriptionItem.modify(
-        item_id,
-        quantity=quantity,
-        proration_behavior="create_prorations",
-        api_key=settings.stripe_secret_key,
-    )
+    subscription = _retrieve_subscription(tenant.stripe_subscription_id)
+    item = _seat_item(subscription, settings.stripe_price_id)
+    if item["quantity"] != quantity:
+        stripe.SubscriptionItem.modify(
+            item["id"],
+            quantity=quantity,
+            proration_behavior="create_prorations",
+            api_key=settings.stripe_secret_key,
+        )
     return quantity
+
+
+def try_sync_seat_count(tenant: Tenant) -> int | None:
+    """For admin actions: the user change is already saved, so a Stripe outage must not
+    turn it into an error. The next subscription event re-syncs the count."""
+    try:
+        return sync_seat_count(tenant)
+    except (stripe.StripeError, LookupError):
+        log.exception("Seat sync failed for %s; it will be retried on the next event", tenant.slug)
+        return None

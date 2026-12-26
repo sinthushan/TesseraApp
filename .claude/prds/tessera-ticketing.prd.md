@@ -108,7 +108,8 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | pending | — |
 
 ## Decisions (Milestone 1 planning, 2026-12)
-- **Pricing:** billed monthly through Stripe for each active user. Approving a user adds a seat and deactivating one removes it, with prorated charges.
+- **Merchant of record:** Tessera, not Stripe. Stripe Managed Payments is explicitly turned off at Checkout, so Tessera handles GST/HST itself (Stripe Tax threshold monitoring until registration is required).
+- **Pricing:** billed monthly through Stripe for each active user (CA$100 per user in the test sandbox). Approving a user adds a seat and deactivating one removes it, with prorated charges.
 - **Sign-up:** self-serve with a work email only. Free-email domains are blocked, and each email domain can have only one company.
 - **Company address:** each company gets its own subdomain (`acme.tessera.app`), 3–32 lowercase letters, digits or hyphens, with some names reserved.
 - **Team spaces:** the person who requests a team space becomes its team admin when it's approved.

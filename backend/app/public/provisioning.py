@@ -5,13 +5,15 @@ safely. That matters because Stripe may deliver the same webhook more than once,
 crash halfway through must be recoverable by simply running it again.
 """
 
+import logging
 import secrets
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.config import get_settings
 from app.core.db import PublicSession, tenant_session
+from app.core.email import send_email
 from app.core.migrations import migrate_tenant
 from app.public.models import Tenant, TenantDomain, TenantStatus
 from app.tenant.models import (
@@ -38,6 +40,9 @@ DEFAULT_SETTINGS: dict[str, dict] = {
 }
 
 
+log = logging.getLogger(__name__)
+
+
 @dataclass(frozen=True)
 class NewCompany:
     name: str
@@ -61,9 +66,41 @@ def provision_tenant(company: NewCompany) -> Tenant:
     _seed_company(tenant.schema_name, company)
 
     with PublicSession.begin() as session:
+        # Compare-and-set: only the run that actually flips PROVISIONING -> ACTIVE sends the
+        # welcome email, so a resent or concurrently delivered webhook can't send it twice.
+        activated = session.execute(
+            update(Tenant)
+            .where(Tenant.id == tenant.id, Tenant.status == TenantStatus.PROVISIONING)
+            .values(status=TenantStatus.ACTIVE)
+            .returning(Tenant.id)
+        ).first() is not None
         tenant = session.get_one(Tenant, tenant.id)
-        tenant.status = TenantStatus.ACTIVE
+        session.expunge(tenant)
+    if activated:
+        _send_company_ready_email(tenant, company)
     return tenant
+
+
+def _send_company_ready_email(tenant: Tenant, company: NewCompany) -> None:
+    """Tell the founding admin where their company lives. A mail failure is logged, not
+    raised: the company exists either way, and the founder can still sign in."""
+    url = get_settings().company_url(tenant.slug)
+    try:
+        send_email(
+            company.admin_email,
+            f"{tenant.name} is ready on Tessera",
+            f"Hi {company.admin_name},\n\n"
+            f"Your company's Tessera space is ready:\n\n    {url}\n\n"
+            f"Bookmark it. Sign in there with this email address ({company.admin_email}); "
+            f"we'll send you a one-time code.\n\n"
+            f"Next steps, from the admin console:\n"
+            f"  1. Connect single sign-on, so your team can sign in with their work accounts.\n"
+            f"  2. Set your business hours (SLA clocks use them).\n"
+            f"  3. Approve people as they ask to join. Each active user is one billed seat.\n\n"
+            f"— Tessera\n",
+        )
+    except Exception:
+        log.exception("Couldn't send the company-ready email for %s", tenant.slug)
 
 
 def _get_or_create_tenant_row(company: NewCompany) -> Tenant:

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -35,6 +36,9 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""
+    # Customer Portal configuration with subscription updates disabled (seats are Tessera's
+    # to manage). Empty = the account's default configuration.
+    stripe_portal_configuration_id: str = ""
 
     @model_validator(mode="after")
     def _refuse_unsafe_production_config(self) -> "Settings":
@@ -44,6 +48,12 @@ class Settings(BaseSettings):
             if not self.secure_cookies:
                 raise ValueError("TESSERA_SECURE_COOKIES must be true in production")
         return self
+
+    def company_url(self, slug: str, path: str = "") -> str:
+        """A company's own address, e.g. https://acme.tessera.app/admin/billing.
+        Built from public_base_url so the scheme and any dev port (:5173) carry over."""
+        parts = urlsplit(self.public_base_url)
+        return urlunsplit((parts.scheme, f"{slug}.{parts.netloc}", path or "/", "", ""))
 
 
 @lru_cache

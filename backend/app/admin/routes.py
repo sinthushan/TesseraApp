@@ -3,6 +3,7 @@ and users. Every route needs a signed-in company admin and a CSRF header on writ
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_company_admin, require_company_admin_any_subscription
-from app.billing.stripe_service import sync_seat_count
+from app.billing.stripe_service import try_sync_seat_count
 from app.core.config import get_settings
 from app.core.crypto import encrypt
 from app.public.models import Tenant
@@ -111,11 +112,14 @@ def billing_portal(
     if not tenant.stripe_customer_id:
         raise HTTPException(status_code=400, detail="No billing account found for this company.")
     settings = get_settings()
-    scheme = settings.public_base_url.split("://", 1)[0]
+    portal_args: dict[str, Any] = {}
+    if settings.stripe_portal_configuration_id:
+        portal_args["configuration"] = settings.stripe_portal_configuration_id
     session = stripe.billing_portal.Session.create(
         customer=tenant.stripe_customer_id,
-        return_url=f"{scheme}://{tenant.slug}.{settings.base_domain}/admin/billing",
+        return_url=settings.company_url(tenant.slug, "/admin/billing"),
         api_key=settings.stripe_secret_key,
+        **portal_args,
     )
     return {"url": session["url"]}
 
@@ -158,7 +162,7 @@ def approve_access_request(
     except (access.AccessError, access.NotFound) as exc:
         raise _http(exc) from exc
     db.commit()
-    seats = sync_seat_count(tenant)
+    seats = try_sync_seat_count(tenant)
     return {"status": "approved", "user_id": str(user.id), "billed_seats": seats}
 
 
@@ -278,5 +282,5 @@ def deactivate_user(
     except (access.AccessError, access.NotFound) as exc:
         raise _http(exc) from exc
     db.commit()
-    seats = sync_seat_count(tenant)
+    seats = try_sync_seat_count(tenant)
     return {"status": "deactivated", "billed_seats": seats}

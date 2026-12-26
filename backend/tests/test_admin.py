@@ -10,7 +10,7 @@ def seat_syncs(monkeypatch):
     """Record seat syncs instead of calling Stripe."""
     calls: list[str] = []
     monkeypatch.setattr(
-        "app.admin.routes.sync_seat_count", lambda tenant: calls.append(tenant.slug) or 7
+        "app.admin.routes.try_sync_seat_count", lambda tenant: calls.append(tenant.slug) or 7
     )
     return calls
 
