@@ -1,0 +1,99 @@
+import { Alert, Badge, Button, Container, Group, Paper, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { api } from '../../lib/api'
+import { useAuth } from '../../lib/authContext'
+import { runAction, useApiResource } from '../../lib/useApiAction'
+
+interface Space { id: string; name: string; acronym: string; my_role: string }
+interface SpaceRequest { id: string; name: string; acronym: string; status: string }
+
+const STATUS_COLOR: Record<string, string> = { pending: 'yellow', approved: 'green', rejected: 'red' }
+
+export default function HomePage() {
+  const { me, logout } = useAuth()
+  const spaces = useApiResource<Space[]>('/api/team-spaces/mine')
+  const requests = useApiResource<SpaceRequest[]>('/api/team-space-requests/mine')
+  const [name, setName] = useState('')
+  const [acronym, setAcronym] = useState('')
+  const [reason, setReason] = useState('')
+
+  const submit = async () => {
+    const ok = await runAction(
+      () => api('/api/team-space-requests', { method: 'POST', body: { name, acronym, reason } }),
+      'Request sent to your company admin.',
+    )
+    if (ok) {
+      setName('')
+      setAcronym('')
+      setReason('')
+      void requests.reload()
+    }
+  }
+
+  return (
+    <Container size="md" py="xl">
+      <Group justify="space-between" mb="lg">
+        <Title order={2}>{me?.company.name}</Title>
+        <Group>
+          {me?.role === 'company_admin' && <Button component={Link} to="/admin" variant="light">Admin console</Button>}
+          <Button variant="default" onClick={logout}>Sign out</Button>
+        </Group>
+      </Group>
+
+      {me?.company.subscription_status === 'past_due' && (
+        <Alert color="orange" mb="md">Your company's payment is past due. Ask your company admin to update billing.</Alert>
+      )}
+
+      <Paper withBorder p="lg" mb="lg">
+        <Title order={4} mb="sm">My team spaces</Title>
+        {spaces.data?.length ? (
+          <Table>
+            <Table.Tbody>
+              {spaces.data.map((s) => (
+                <Table.Tr key={s.id}>
+                  <Table.Td><Badge variant="outline">{s.acronym}</Badge></Table.Td>
+                  <Table.Td>{s.name}</Table.Td>
+                  <Table.Td><Text size="sm" c="dimmed">{s.my_role === 'team_admin' ? 'Team admin' : 'Member'}</Text></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        ) : (
+          <Text c="dimmed">You're not in any team spaces yet.</Text>
+        )}
+      </Paper>
+
+      <Paper withBorder p="lg">
+        <Title order={4} mb="sm">Request a team space</Title>
+        <Stack>
+          <Group grow>
+            <TextInput label="Team name" placeholder="Operations" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+            <TextInput
+              label="Acronym"
+              description="2–5 letters, used in ticket codes (OPS-0001). Can't change later."
+              placeholder="OPS"
+              maxLength={5}
+              value={acronym}
+              onChange={(e) => setAcronym(e.currentTarget.value.toUpperCase())}
+            />
+          </Group>
+          <Textarea label="Why does your team need it?" value={reason} onChange={(e) => setReason(e.currentTarget.value)} />
+          <Button onClick={submit} disabled={!name || acronym.length < 2}>Send request</Button>
+        </Stack>
+        {requests.data && requests.data.length > 0 && (
+          <Table mt="md">
+            <Table.Tbody>
+              {requests.data.map((r) => (
+                <Table.Tr key={r.id}>
+                  <Table.Td>{r.name} ({r.acronym})</Table.Td>
+                  <Table.Td><Badge color={STATUS_COLOR[r.status]}>{r.status}</Badge></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        )}
+      </Paper>
+    </Container>
+  )
+}

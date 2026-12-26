@@ -1,0 +1,355 @@
+"""Sign-in on a company subdomain.
+
+- Email code: for the founding admin before SSO is set up, and for company admins at any
+  time (the emergency path if SSO breaks).
+- OIDC SSO: everyone else, once an admin has set it up and completed a test sign-in.
+"""
+
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.auth import oidc, otp
+from app.auth.sessions import (
+    COOKIE_NAME,
+    Principal,
+    end_session,
+    find_user_by_email,
+    get_principal,
+    require_csrf,
+    start_session,
+)
+from app.core.config import get_settings
+from app.core.crypto import decrypt
+from app.core.email import send_email
+from app.public.models import Tenant
+from app.tenant.access import on_first_sso_login
+from app.tenant.context import get_tenant, get_tenant_db
+from app.tenant.models import (
+    AuditLog,
+    CompanySetting,
+    LoginCode,
+    SsoConfig,
+    User,
+    UserRole,
+    UserStatus,
+)
+
+router = APIRouter(prefix="/api/auth")
+
+OTP_PURPOSE = "login"
+OIDC_COOKIE = "tessera_oidc"
+OIDC_COOKIE_MAX_AGE = 600
+
+LoginMethod = Literal["code", "sso", "unavailable"]
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _oidc_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(get_settings().secret_key, salt="tessera-oidc")
+
+
+def sso_enforced(db: Session) -> bool:
+    setting = db.get(CompanySetting, "sso")
+    return bool(setting and setting.value.get("enforced"))
+
+
+def choose_login_method(user: User | None, *, sso_ready: bool, enforced: bool) -> LoginMethod:
+    """Which way may this person sign in?
+
+    - Active company admins can always use an email code (emergency path if SSO breaks).
+    - Once SSO is ready, everyone else uses SSO (this is also how new people get in: their
+      first SSO sign-in creates an access request).
+    - Before SSO is ready, only existing active users can use a code.
+    """
+    if user is not None and user.status == UserStatus.ACTIVE:
+        if user.role == UserRole.COMPANY_ADMIN:
+            return "code"
+        if not enforced:
+            return "sso" if sso_ready else "code"
+    if sso_ready:
+        return "sso"
+    return "unavailable"
+
+
+# ---------- email code ----------
+
+
+class LoginStart(BaseModel):
+    email: EmailStr
+
+
+class LoginVerify(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+@router.post("/login/start")
+def login_start(
+    body: LoginStart,
+    request: Request,
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+) -> dict[str, object]:
+    email = body.email.lower()
+    user = find_user_by_email(db, email)
+    cfg = db.get(SsoConfig, 1)
+    sso_ready = cfg is not None and cfg.verified_at is not None
+    method = choose_login_method(user, sso_ready=sso_ready, enforced=sso_enforced(db))
+
+    if method == "sso":
+        return {"method": "sso", "redirect": "/api/auth/oidc/login"}
+    if method == "unavailable":
+        raise HTTPException(
+            status_code=400,
+            detail="Sign-in isn't available for this email yet. Ask your company admin.",
+        )
+
+    hour_ago = _now() - timedelta(hours=1)
+    recent = db.scalar(
+        select(func.count())
+        .select_from(LoginCode)
+        .where(LoginCode.email == email, LoginCode.created_at > hour_ago)
+    )
+    if (recent or 0) >= otp.MAX_CODES_PER_EMAIL_PER_HOUR:
+        raise HTTPException(status_code=429, detail="Too many codes requested. Try again later.")
+
+    code = otp.generate_code()
+    db.add(
+        LoginCode(
+            email=email,
+            code_hash=otp.hash_code(f"{OTP_PURPOSE}:{tenant.id}", email, code),
+            ip_address=request.client.host if request.client else None,
+            expires_at=_now() + otp.CODE_TTL,
+        )
+    )
+    db.commit()
+    send_email(
+        to=email,
+        subject=f"Your {tenant.name} sign-in code",
+        body=f"Your Tessera sign-in code for {tenant.name} is {code}. It expires in 10 minutes.",
+    )
+    return {"method": "code", "sso_available": sso_ready}
+
+
+@router.post("/login/verify")
+def login_verify(
+    body: LoginVerify,
+    response: Response,
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+) -> dict[str, str]:
+    email = body.email.lower()
+    invalid = HTTPException(status_code=400, detail="That code is invalid or has expired.")
+
+    row = db.scalars(
+        select(LoginCode)
+        .where(
+            LoginCode.email == email,
+            LoginCode.consumed_at.is_(None),
+            LoginCode.expires_at > _now(),
+        )
+        .order_by(LoginCode.created_at.desc())
+        .with_for_update()
+    ).first()
+    if row is None or row.attempts >= otp.MAX_ATTEMPTS_PER_CODE:
+        raise invalid
+    row.attempts += 1
+    if not otp.code_matches(f"{OTP_PURPOSE}:{tenant.id}", email, body.code, row.code_hash):
+        db.commit()
+        raise invalid
+    row.consumed_at = _now()
+
+    user = find_user_by_email(db, email)
+    if user is None or user.status != UserStatus.ACTIVE:
+        db.commit()
+        raise invalid
+    start_session(db, response, user)
+    db.add(AuditLog(actor_user_id=user.id, action="auth.login", details={"method": "code"}))
+    db.commit()
+    return {"status": "signed_in"}
+
+
+# ---------- OIDC ----------
+
+
+def _sso_config_or_404(db: Session) -> SsoConfig:
+    cfg = db.get(SsoConfig, 1)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail="SSO is not set up for this company.")
+    return cfg
+
+
+def _redirect_uri(request: Request) -> str:
+    return str(request.url_for("oidc_callback"))
+
+
+def _optional_principal(request: Request, db: Session) -> Principal | None:
+    if not request.cookies.get(COOKIE_NAME):
+        return None
+    try:
+        return get_principal(request, db)
+    except HTTPException:
+        return None
+
+
+@router.get("/oidc/login")
+def oidc_login(
+    request: Request,
+    test: bool = False,
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> RedirectResponse:
+    cfg = _sso_config_or_404(db)
+    if test:
+        principal = _optional_principal(request, db)
+        if principal is None or principal.user.role != UserRole.COMPANY_ADMIN:
+            raise HTTPException(status_code=403, detail="Only company admins can test SSO.")
+
+    state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+    discovery = oidc.fetch_discovery(cfg.issuer)
+    url = oidc.authorization_url(
+        discovery,
+        client_id=cfg.client_id,
+        redirect_uri=_redirect_uri(request),
+        state=state,
+        nonce=nonce,
+    )
+    redirect = RedirectResponse(url, status_code=302)
+    redirect.set_cookie(
+        OIDC_COOKIE,
+        _oidc_serializer().dumps({"state": state, "nonce": nonce, "test": test}),
+        max_age=OIDC_COOKIE_MAX_AGE,
+        httponly=True,
+        secure=get_settings().secure_cookies,
+        samesite="lax",
+        path="/api/auth/oidc",
+    )
+    return redirect
+
+
+@router.get("/oidc/callback", name="oidc_callback")
+def oidc_callback(
+    request: Request,
+    code: str,
+    state: str,
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> RedirectResponse:
+    try:
+        saved = _oidc_serializer().loads(
+            request.cookies.get(OIDC_COOKIE, ""), max_age=OIDC_COOKIE_MAX_AGE
+        )
+    except BadSignature as exc:
+        raise HTTPException(status_code=400, detail="Sign-in expired. Please try again.") from exc
+    if not secrets.compare_digest(saved["state"], state):
+        raise HTTPException(status_code=400, detail="Sign-in state mismatch. Please try again.")
+
+    cfg = _sso_config_or_404(db)
+    discovery = oidc.fetch_discovery(cfg.issuer)
+    try:
+        tokens = oidc.exchange_code(
+            discovery["token_endpoint"],
+            code=code,
+            redirect_uri=_redirect_uri(request),
+            client_id=cfg.client_id,
+            client_secret=decrypt(cfg.client_secret_encrypted),
+        )
+        claims = oidc.validate_id_token(
+            tokens["id_token"],
+            jwks=oidc.fetch_jwks(discovery["jwks_uri"]),
+            issuer=discovery.get("issuer", cfg.issuer),
+            client_id=cfg.client_id,
+            nonce=saved["nonce"],
+        )
+    except (oidc.OidcError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail="SSO sign-in failed.") from exc
+
+    email = str(claims.get("email", "")).lower()
+    if not email or claims.get("email_verified") is False:
+        raise HTTPException(
+            status_code=400, detail="Your identity provider sent no verified email."
+        )
+
+    if saved.get("test"):
+        return _finish_sso_test(request, db, cfg, email)
+
+    user = find_user_by_email(db, email)
+    if user is None:
+        user = on_first_sso_login(db, email=email, display_name=str(claims.get("name") or email))
+    elif user.status == UserStatus.DEACTIVATED:
+        raise HTTPException(status_code=403, detail="Your Tessera access has been removed.")
+
+    redirect = RedirectResponse("/", status_code=302)
+    start_session(db, redirect, user)
+    db.add(AuditLog(actor_user_id=user.id, action="auth.login", details={"method": "sso"}))
+    db.commit()
+    redirect.delete_cookie(OIDC_COOKIE, path="/api/auth/oidc")
+    return redirect
+
+
+def _finish_sso_test(request: Request, db: Session, cfg: SsoConfig, email: str) -> RedirectResponse:
+    principal = _optional_principal(request, db)
+    if principal is None or principal.user.role != UserRole.COMPANY_ADMIN:
+        raise HTTPException(status_code=403, detail="Only company admins can test SSO.")
+    cfg.verified_at = _now()
+    setting = db.get(CompanySetting, "sso")
+    if setting is None:
+        db.add(CompanySetting(key="sso", value={"enforced": True}))
+    else:
+        setting.value = {**setting.value, "enforced": True}
+    db.add(
+        AuditLog(
+            actor_user_id=principal.user.id,
+            action="sso.verified_and_enforced",
+            details={"test_identity": email},
+        )
+    )
+    db.commit()
+    redirect = RedirectResponse("/admin/sso?tested=1", status_code=302)
+    redirect.delete_cookie(OIDC_COOKIE, path="/api/auth/oidc")
+    return redirect
+
+
+# ---------- session ----------
+
+
+@router.get("/me")
+def me(
+    principal: Principal = Depends(get_principal),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+) -> dict[str, object]:
+    user = principal.user
+    return {
+        "id": str(user.id),
+        "email": user.email,
+        "display_name": user.display_name,
+        "role": user.role.value,
+        "status": user.status.value,
+        "csrf_token": principal.session.csrf_token,
+        "company": {
+            "name": tenant.name,
+            "slug": tenant.slug,
+            "subscription_status": tenant.subscription_status,
+        },
+    }
+
+
+@router.post("/logout")
+def logout(
+    request: Request,
+    response: Response,
+    _principal: Principal = Depends(require_csrf),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, str]:
+    end_session(db, request, response)
+    db.commit()
+    return {"status": "signed_out"}

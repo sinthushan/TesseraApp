@@ -1,0 +1,29 @@
+# Local development services. Production uses AWS ca-central-1 (RDS, SES, S3, KMS).
+#   docker compose up -d
+#   Postgres:  localhost:55432  (tessera / tessera — local-only credentials)
+#   Mailpit:   http://localhost:8025  (catches all outgoing email, e.g. sign-in codes)
+#   Mock OIDC: http://localhost:8080/default/.well-known/openid-configuration
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tessera
+      POSTGRES_PASSWORD: tessera
+      POSTGRES_DB: tessera
+    ports: ["55432:5432"]  # 55432 on the host avoids clashing with a locally installed Postgres
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tessera"]
+      interval: 2s
+      retries: 15
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["1025:1025", "8025:8025"]
+
+  mock-oidc:
+    image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+    ports: ["8080:8080"]
+
+volumes:
+  pgdata:

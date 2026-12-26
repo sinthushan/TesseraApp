@@ -1,0 +1,51 @@
+from functools import lru_cache
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET_KEY = "dev-only-insecure-secret-change-me"  # noqa: S105 (refused in production)
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="TESSERA_", env_file=".env", extra="ignore")
+
+    environment: str = "development"  # "development" or "production"
+    # Local http://*.localhost needs non-Secure cookies; production must use Secure cookies.
+    secure_cookies: bool = False
+
+    database_url: str = "postgresql+psycopg://tessera:tessera@localhost:55432/tessera"
+    # Company subdomains live under this domain: {slug}.{base_domain}.
+    # *.localhost resolves to 127.0.0.1 in browsers, so it works locally without DNS setup.
+    base_domain: str = "tessera.localhost"
+    home_region: str = "ca-central-1"
+    # Used for signing sign-up tokens and hashing one-time codes. MUST be set in production.
+    secret_key: str = _DEV_SECRET_KEY
+    public_base_url: str = "http://tessera.localhost:5173"
+
+    # Email. Locally this is Mailpit; in production, Amazon SES's SMTP endpoint in ca-central-1.
+    email_backend: str = "smtp"  # "smtp" or "memory" (tests)
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = False
+    email_from: str = "Tessera <no-reply@tessera.localhost>"
+
+    # Stripe (test-mode keys locally). Price = per active user per month.
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_id: str = ""
+
+    @model_validator(mode="after")
+    def _refuse_unsafe_production_config(self) -> "Settings":
+        if self.environment == "production":
+            if self.secret_key == _DEV_SECRET_KEY:
+                raise ValueError("TESSERA_SECRET_KEY must be set in production")
+            if not self.secure_cookies:
+                raise ValueError("TESSERA_SECURE_COOKIES must be true in production")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

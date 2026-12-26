@@ -1,0 +1,211 @@
+"""Test setup: a throwaway Postgres 16 container for the whole test session.
+
+The database URL must be set BEFORE anything imports app.core.db (the engine is created at
+import time), so the container starts in pytest_configure, before test modules are collected.
+Nothing in this file imports `app` at module level for the same reason.
+"""
+
+import os
+import uuid
+
+import pytest
+from testcontainers.community.postgres import PostgresContainer
+
+_container: PostgresContainer | None = None
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    global _container
+    container = PostgresContainer("postgres:16-alpine", driver="psycopg")
+    container.start()
+    _container = container
+    os.environ["TESSERA_DATABASE_URL"] = container.get_connection_url()
+    os.environ["TESSERA_BASE_DOMAIN"] = "tessera.localhost"
+    os.environ["TESSERA_EMAIL_BACKEND"] = "memory"
+    os.environ["TESSERA_SECRET_KEY"] = "test-secret-key"
+    os.environ["TESSERA_STRIPE_SECRET_KEY"] = "sk_test_fake"
+    os.environ["TESSERA_STRIPE_WEBHOOK_SECRET"] = "whsec_test_fake"
+    os.environ["TESSERA_STRIPE_PRICE_ID"] = "price_test_per_user"
+
+    from app.core.migrations import migrate_public
+
+    migrate_public()
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    if _container is not None:
+        _container.stop()
+
+
+@pytest.fixture
+def outbox():
+    from app.core.email import outbox as _outbox
+
+    _outbox.clear()
+    return _outbox
+
+
+def _code_in(outbox) -> str:
+    import re
+
+    match = re.search(r"\b(\d{6})\b", outbox[-1].body)
+    assert match, "no code in email"
+    return match.group(1)
+
+
+class CompanyClient:
+    """A TestClient pointed at one company's subdomain, plus sign-in helpers."""
+
+    def __init__(self, tenant, outbox):
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        self.tenant = tenant
+        self.outbox = outbox
+        self.http = TestClient(
+            app, base_url=f"http://{tenant.slug}.tessera.localhost", follow_redirects=False
+        )
+        self.csrf: str | None = None
+
+    @property
+    def admin_email(self) -> str:
+        from sqlalchemy import select
+
+        from app.core.db import tenant_session
+        from app.tenant.models import User, UserRole
+
+        with tenant_session(self.tenant.schema_name) as db:
+            return db.scalars(select(User.email).where(User.role == UserRole.COMPANY_ADMIN)).first()
+
+    def login_with_code(self, email: str) -> dict:
+        start = self.http.post("/api/auth/login/start", json={"email": email})
+        assert start.status_code == 200, start.text
+        assert start.json()["method"] == "code"
+        verify = self.http.post(
+            "/api/auth/login/verify", json={"email": email, "code": _code_in(self.outbox)}
+        )
+        assert verify.status_code == 200, verify.text
+        me = self.http.get("/api/auth/me").json()
+        self.csrf = me["csrf_token"]
+        return me
+
+    def headers(self) -> dict[str, str]:
+        return {"x-csrf-token": self.csrf or ""}
+
+    def get(self, url: str, **kw):
+        return self.http.get(url, **kw)
+
+    def post(self, url: str, **kw):
+        return self.http.post(url, headers=self.headers(), **kw)
+
+    def put(self, url: str, **kw):
+        return self.http.put(url, headers=self.headers(), **kw)
+
+
+@pytest.fixture
+def company_client(make_company, outbox):
+    """Factory: a fresh company and a client on its subdomain (not signed in)."""
+
+    def _make(name: str = "Acme") -> CompanyClient:
+        return CompanyClient(make_company(name), outbox)
+
+    return _make
+
+
+@pytest.fixture
+def admin_client(company_client):
+    """A fresh company with its founding admin signed in by email code."""
+    client = company_client("Acme")
+    client.login_with_code(client.admin_email)
+    return client
+
+
+class FakeIdP:
+    """Stands in for a company's identity provider. Signs real RS256 ID tokens, so the
+    app's token validation (signature, issuer, audience, nonce, expiry) runs for real."""
+
+    ISSUER = "https://idp.example.test"
+    CLIENT_ID = "tessera-client"
+
+    def __init__(self, monkeypatch):
+        from joserfc.jwk import RSAKey
+
+        self.key = RSAKey.generate_key(2048, parameters={"kid": "test-key"})
+        self.email = "member@acme.example"
+        self.name = "Member Person"
+        self.nonce_override: str | None = None
+        self._nonce = ""
+        import app.auth.oidc as oidc
+
+        monkeypatch.setattr(oidc, "fetch_discovery", self._discovery)
+        monkeypatch.setattr(oidc, "fetch_jwks", lambda uri: self._jwks())
+        monkeypatch.setattr(oidc, "exchange_code", self._exchange)
+
+    def _discovery(self, issuer):
+        return {
+            "issuer": self.ISSUER,
+            "authorization_endpoint": f"{self.ISSUER}/authorize",
+            "token_endpoint": f"{self.ISSUER}/token",
+            "jwks_uri": f"{self.ISSUER}/jwks",
+        }
+
+    def _jwks(self):
+        from joserfc.jwk import KeySet
+
+        return KeySet([self.key]).as_dict(private=False)
+
+    def _exchange(self, token_endpoint, **kw):
+        import time
+
+        from joserfc import jwt
+
+        now = int(time.time())
+        claims = {
+            "iss": self.ISSUER,
+            "aud": self.CLIENT_ID,
+            "sub": self.email,
+            "email": self.email,
+            "email_verified": True,
+            "name": self.name,
+            "nonce": self.nonce_override or self._nonce,
+            "iat": now,
+            "exp": now + 300,
+        }
+        return {"id_token": jwt.encode({"alg": "RS256", "kid": "test-key"}, claims, self.key)}
+
+    def sign_in(self, client: CompanyClient, *, test: bool = False):
+        from urllib.parse import parse_qs, urlparse
+
+        start = client.http.get("/api/auth/oidc/login", params={"test": "true"} if test else {})
+        assert start.status_code == 302, start.text
+        query = parse_qs(urlparse(start.headers["location"]).query)
+        self._nonce = query["nonce"][0]
+        return client.http.get(
+            "/api/auth/oidc/callback", params={"code": "abc", "state": query["state"][0]}
+        )
+
+
+@pytest.fixture
+def fake_idp(monkeypatch):
+    return FakeIdP(monkeypatch)
+
+
+@pytest.fixture
+def make_company():
+    """Provision a fresh company with a unique slug and domain."""
+    from app.public.provisioning import NewCompany, provision_tenant
+
+    def _make(name: str = "Acme", **overrides):
+        suffix = uuid.uuid4().hex[:8]
+        fields = {
+            "name": name,
+            "slug": f"{name.lower()}-{suffix}",
+            "email_domain": f"{name.lower()}-{suffix}.example",
+            "admin_email": f"admin@{name.lower()}-{suffix}.example",
+            "admin_name": f"{name} Admin",
+        }
+        fields.update(overrides)
+        return provision_tenant(NewCompany(**fields))
+
+    return _make

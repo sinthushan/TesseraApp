@@ -1,0 +1,196 @@
+"""Tables that exist once per company. Declared against the placeholder schema "tenant";
+`app.core.db.tenant_session` maps it to the company's real schema at runtime.
+
+Milestone 1 starts with users, statuses, settings and the audit log. SSO config, sessions,
+business hours, requests and team spaces arrive in later migrations as their steps are built.
+"""
+
+import enum
+import uuid
+from datetime import UTC, datetime
+
+from sqlalchemy import JSON, Boolean, DateTime, Enum, Integer, String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import TENANT_SCHEMA_PLACEHOLDER, TenantBase
+
+_SCHEMA = {"schema": TENANT_SCHEMA_PLACEHOLDER}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class UserStatus(enum.StrEnum):
+    PENDING = "pending"
+    ACTIVE = "active"
+    DEACTIVATED = "deactivated"
+
+
+class UserRole(enum.StrEnum):
+    MEMBER = "member"
+    COMPANY_ADMIN = "company_admin"
+
+
+def _enum(cls: type[enum.Enum], name: str) -> Enum:
+    return Enum(cls, name=name, values_callable=lambda e: [m.value for m in e], native_enum=False)
+
+
+class User(TenantBase):
+    __tablename__ = "users"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(320), unique=True)
+    display_name: Mapped[str] = mapped_column(String(200))
+    role: Mapped[UserRole] = mapped_column(_enum(UserRole, "user_role"), default=UserRole.MEMBER)
+    status: Mapped[UserStatus] = mapped_column(
+        _enum(UserStatus, "user_status"), default=UserStatus.PENDING
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class StatusDefinition(TenantBase):
+    """The company's status list. `Completed` is mandatory, protected, and the only done state."""
+
+    __tablename__ = "status_definitions"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(50), unique=True)
+    position: Mapped[int] = mapped_column(Integer)
+    is_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_protected: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CompanySetting(TenantBase):
+    """Key/value company policies (status policy enforcement, comment-on-status-change, ...)."""
+
+    __tablename__ = "company_settings"
+    __table_args__ = _SCHEMA
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[dict] = mapped_column(JSON)
+
+
+class SsoConfig(TenantBase):
+    """The company's OIDC connection. A single row (id=1)."""
+
+    __tablename__ = "sso_config"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    issuer: Mapped[str] = mapped_column(String(500))
+    client_id: Mapped[str] = mapped_column(String(500))
+    client_secret_encrypted: Mapped[str] = mapped_column(String(2000))
+    # Set when an admin completes a successful test sign-in. Until then SSO isn't enforced.
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class UserSession(TenantBase):
+    """Server-side session. The cookie holds a random token; only its hash is stored."""
+
+    __tablename__ = "sessions"
+    __table_args__ = _SCHEMA
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    csrf_token: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LoginCode(TenantBase):
+    """One-time email code for signing in before SSO is set up (and for the admin
+    emergency path afterwards)."""
+
+    __tablename__ = "login_codes"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    ip_address: Mapped[str | None] = mapped_column(String(45))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class RequestStatus(enum.StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class TeamRole(enum.StrEnum):
+    TEAM_ADMIN = "team_admin"
+    MEMBER = "member"
+
+
+class AccessRequest(TenantBase):
+    """Created by a person's first SSO sign-in; a company admin approves or rejects it."""
+
+    __tablename__ = "access_requests"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    status: Mapped[RequestStatus] = mapped_column(
+        _enum(RequestStatus, "request_status"), default=RequestStatus.PENDING
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column()
+
+
+class TeamSpace(TenantBase):
+    __tablename__ = "team_spaces"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+    # Prefix for ticket codes (OPS-0001). Fixed once the space is approved.
+    acronym: Mapped[str] = mapped_column(String(5), unique=True)
+    next_ticket_number: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TeamSpaceRequest(TenantBase):
+    __tablename__ = "team_space_requests"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    requested_by: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    acronym: Mapped[str] = mapped_column(String(5))
+    reason: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[RequestStatus] = mapped_column(
+        _enum(RequestStatus, "request_status"), default=RequestStatus.PENDING
+    )
+    team_space_id: Mapped[uuid.UUID | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column()
+
+
+class TeamMembership(TenantBase):
+    __tablename__ = "team_memberships"
+    __table_args__ = _SCHEMA
+
+    team_space_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    role: Mapped[TeamRole] = mapped_column(_enum(TeamRole, "team_role"), default=TeamRole.MEMBER)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditLog(TenantBase):
+    __tablename__ = "audit_log"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column()
+    action: Mapped[str] = mapped_column(String(100))
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

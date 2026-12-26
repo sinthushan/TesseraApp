@@ -1,0 +1,81 @@
+import { Center, Loader } from '@mantine/core'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { isPublicSite } from './lib/api'
+import { AuthProvider } from './lib/auth'
+import { useAuth } from './lib/authContext'
+import HomePage from './pages/company/HomePage'
+import LoginPage from './pages/company/LoginPage'
+import PendingPage from './pages/company/PendingPage'
+
+// Loaded on demand: members never download the admin console, and company subdomains
+// never download the public sign-up flow.
+const AccessRequestsPage = lazy(() => import('./pages/admin/AccessRequestsPage'))
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
+const BillingPage = lazy(() => import('./pages/admin/BillingPage'))
+const BusinessHoursPage = lazy(() => import('./pages/admin/BusinessHoursPage'))
+const PoliciesPage = lazy(() => import('./pages/admin/PoliciesPage'))
+const SpaceRequestsPage = lazy(() => import('./pages/admin/SpaceRequestsPage'))
+const SsoPage = lazy(() => import('./pages/admin/SsoPage'))
+const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
+const DataLocationsPage = lazy(() => import('./pages/public/DataLocationsPage'))
+const SignupPage = lazy(() => import('./pages/public/SignupPage'))
+const SignupSuccessPage = lazy(() => import('./pages/public/SignupSuccessPage'))
+
+const fullPageLoader = <Center h="100vh"><Loader /></Center>
+
+/** The public site (tessera.app) and company subdomains (acme.tessera.app) are one app;
+ *  which routes exist depends on the hostname. */
+export default function App() {
+  return <Suspense fallback={fullPageLoader}>{isPublicSite() ? <PublicSite /> : <CompanySite />}</Suspense>
+}
+
+function PublicSite() {
+  return (
+    <Routes>
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/signup/success" element={<SignupSuccessPage />} />
+      <Route path="/data-locations" element={<DataLocationsPage />} />
+      <Route path="*" element={<Navigate to="/signup" replace />} />
+    </Routes>
+  )
+}
+
+function CompanySite() {
+  return (
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={<RequireActive><HomePage /></RequireActive>} />
+        <Route path="/admin" element={<RequireAdmin><AdminLayout /></RequireAdmin>}>
+          <Route index element={<Navigate to="access-requests" replace />} />
+          <Route path="access-requests" element={<AccessRequestsPage />} />
+          <Route path="team-space-requests" element={<SpaceRequestsPage />} />
+          <Route path="users" element={<UsersPage />} />
+          <Route path="sso" element={<SsoPage />} />
+          <Route path="business-hours" element={<BusinessHoursPage />} />
+          <Route path="policies" element={<PoliciesPage />} />
+          <Route path="billing" element={<BillingPage />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AuthProvider>
+  )
+}
+
+function RequireActive({ children }: { children: ReactNode }) {
+  const { me, loading } = useAuth()
+  if (loading) return fullPageLoader
+  if (!me) return <Navigate to="/login" replace />
+  if (me.status === 'pending') return <PendingPage />
+  return children
+}
+
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { me } = useAuth()
+  return (
+    <RequireActive>
+      {me?.role === 'company_admin' ? children : <Navigate to="/" replace />}
+    </RequireActive>
+  )
+}

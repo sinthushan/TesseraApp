@@ -1,0 +1,129 @@
+"""Creates a company: tenant row -> schema + migrations -> seed data -> founding admin.
+
+Every step checks whether it has already happened, so the whole function can be re-run
+safely. That matters because Stripe may deliver the same webhook more than once, and a
+crash halfway through must be recoverable by simply running it again.
+"""
+
+import secrets
+from dataclasses import dataclass
+
+from sqlalchemy import select
+
+from app.core.config import get_settings
+from app.core.db import PublicSession, tenant_session
+from app.core.migrations import migrate_tenant
+from app.public.models import Tenant, TenantDomain, TenantStatus
+from app.tenant.models import (
+    AuditLog,
+    CompanySetting,
+    StatusDefinition,
+    User,
+    UserRole,
+    UserStatus,
+)
+
+DEFAULT_STATUSES: list[tuple[str, bool]] = [("Open", False), ("In Progress", False)]
+COMPLETED_STATUS = "Completed"
+
+DEFAULT_SETTINGS: dict[str, dict] = {
+    "status_policy": {"enforced": False},
+    "require_comment_on_status_change": {"enabled": False},
+    "sso": {"enforced": False},
+    "notification_defaults": {
+        "status_changed": True,
+        "assignee_changed": True,
+        "comment_added": True,
+    },
+}
+
+
+@dataclass(frozen=True)
+class NewCompany:
+    name: str
+    slug: str
+    email_domain: str
+    admin_email: str
+    admin_name: str
+    stripe_checkout_session_id: str | None = None
+
+
+def _new_schema_name() -> str:
+    return f"t_{secrets.token_hex(6)}"
+
+
+def provision_tenant(company: NewCompany) -> Tenant:
+    tenant = _get_or_create_tenant_row(company)
+    if tenant.status == TenantStatus.ACTIVE:
+        return tenant
+
+    migrate_tenant(tenant.schema_name)
+    _seed_company(tenant.schema_name, company)
+
+    with PublicSession.begin() as session:
+        tenant = session.get_one(Tenant, tenant.id)
+        tenant.status = TenantStatus.ACTIVE
+    return tenant
+
+
+def _get_or_create_tenant_row(company: NewCompany) -> Tenant:
+    with PublicSession.begin() as session:
+        lookup = (
+            Tenant.stripe_checkout_session_id == company.stripe_checkout_session_id
+            if company.stripe_checkout_session_id
+            else Tenant.slug == company.slug
+        )
+        existing = session.scalars(select(Tenant).where(lookup)).first()
+        if existing:
+            return existing
+
+        tenant = Tenant(
+            slug=company.slug,
+            name=company.name,
+            schema_name=_new_schema_name(),
+            home_region=get_settings().home_region,
+            status=TenantStatus.PROVISIONING,
+            stripe_checkout_session_id=company.stripe_checkout_session_id,
+        )
+        session.add(tenant)
+        session.flush()
+        session.add(TenantDomain(domain=company.email_domain.lower(), tenant_id=tenant.id))
+        return tenant
+
+
+def _seed_company(schema_name: str, company: NewCompany) -> None:
+    with tenant_session(schema_name) as session, session.begin():
+        if session.scalars(select(StatusDefinition).limit(1)).first() is None:
+            for position, (name, is_done) in enumerate(DEFAULT_STATUSES):
+                session.add(StatusDefinition(name=name, position=position, is_done=is_done))
+            session.add(
+                StatusDefinition(
+                    name=COMPLETED_STATUS,
+                    position=len(DEFAULT_STATUSES),
+                    is_done=True,
+                    is_protected=True,
+                )
+            )
+
+        for key, value in DEFAULT_SETTINGS.items():
+            if session.get(CompanySetting, key) is None:
+                session.add(CompanySetting(key=key, value=value))
+
+        admin_email = company.admin_email.lower()
+        admin = session.scalars(select(User).where(User.email == admin_email)).first()
+        if admin is None:
+            admin = User(
+                email=admin_email,
+                display_name=company.admin_name,
+                role=UserRole.COMPANY_ADMIN,
+                status=UserStatus.ACTIVE,
+            )
+            session.add(admin)
+            session.flush()
+            session.add(
+                AuditLog(
+                    actor_user_id=admin.id,
+                    action="company.created",
+                    details={"name": company.name, "slug": company.slug},
+                )
+            )
