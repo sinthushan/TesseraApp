@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     allowedHosts: ['.tessera.localhost'],
     proxy: {
-      '/api': { target: 'http://localhost:8000', changeOrigin: false, xfwd: true },
+      '/api': { target: process.env.TESSERA_API_URL ?? 'http://localhost:8000', changeOrigin: false, xfwd: true },
     },
   },
 })
