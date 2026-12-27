@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from 'node:crypto'
-import { expect, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 
 // Shared by the browser tests. Servers and ports: see playwright.config.ts.
 export const WEB = 'http://tessera.localhost:5174'
@@ -135,4 +135,46 @@ export async function firstSsoSignIn(page: Page, companyUrl: string, email: stri
   await page.getByRole('button', { name: 'Continue' }).click()
   await signInAtIdp(page, email, name)
   await expect(page.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible()
+}
+
+/** Pick an option in a Mantine Select or MultiSelect (names of required fields end in " *"). */
+export async function choose(page: Page, label: string, option: string | RegExp) {
+  await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).click()
+  await page.getByRole('option', { name: option }).click()
+}
+
+export const PEOPLE = ['tess', 'max', 'rita', 'fay', 'nina'] as const
+export type Who = (typeof PEOPLE)[number]
+interface IdRow { id: string }
+
+/**
+ * The ticket specs' company: Operations (OPS) with Tess (team admin) and Max; Finance (FIN)
+ * with Rita (team admin) and Fay; Nina in no team. Everyone is approved and signed in, each
+ * in their own browser. `founder` is the company admin (Ada).
+ */
+export async function opsAndFinance(browser: Browser, request: APIRequestContext, seen: Set<string>, prefix: string) {
+  const founder = await browser.newPage()
+  const page = {} as Record<Who, Page>
+  for (const p of PEOPLE) page[p] = await (await browser.newContext()).newPage()
+  const company = await companyWithSso(founder, request, seen, prefix)
+  const { url } = company
+  for (const p of PEOPLE) {
+    await firstSsoSignIn(page[p], url, `${p}@${company.domain}`, p[0].toUpperCase() + p.slice(1))
+  }
+  for (const req of await companyApi<IdRow[]>(founder, url, 'GET', '/api/admin/access-requests')) {
+    await companyApi(founder, url, 'POST', `/api/admin/access-requests/${req.id}/approve`)
+  }
+  await companyApi(page.tess, url, 'POST', '/api/team-space-requests', { name: 'Operations', acronym: 'OPS' })
+  await companyApi(page.rita, url, 'POST', '/api/team-space-requests', { name: 'Finance', acronym: 'FIN' })
+  const spaces: Record<string, string> = {}
+  for (const req of await companyApi<IdRow[]>(founder, url, 'GET', '/api/admin/team-space-requests')) {
+    const approved = await companyApi<{ team_space_id: string; acronym: string }>(
+      founder, url, 'POST', `/api/admin/team-space-requests/${req.id}/approve`)
+    spaces[approved.acronym] = approved.team_space_id
+  }
+  const userId = async (who: Page, q: string) =>
+    (await companyApi<IdRow[]>(who, url, 'GET', `/api/users/search?q=${q}`))[0].id
+  await companyApi(page.tess, url, 'POST', `/api/teams/${spaces.OPS}/members`, { user_id: await userId(page.tess, 'max') })
+  await companyApi(page.rita, url, 'POST', `/api/teams/${spaces.FIN}/members`, { user_id: await userId(page.rita, 'fay') })
+  return { ...company, founder, page, spaces }
 }

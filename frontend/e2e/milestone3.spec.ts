@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { companyApi, companyWithSso, firstSsoSignIn } from './helpers.ts'
+import { choose, companyApi, opsAndFinance, type Who } from './helpers.ts'
 
 /**
  * Milestone 3, end to end in a real browser: requests between teams.
@@ -9,47 +9,18 @@ import { companyApi, companyWithSso, firstSsoSignIn } from './helpers.ts'
  * shows on both. Fay (Finance) reads both tickets; Nina (no team) sees code and title only.
  */
 
-interface IdRow { id: string }
-
-/** Pick an option in a Mantine Select or MultiSelect (names of required fields end in " *"). */
-async function choose(page: Page, label: string, option: string | RegExp) {
-  await page.getByRole('combobox', { name: new RegExp(`^${label}`) }).click()
-  await page.getByRole('option', { name: option }).click()
-}
-
 const PDF = { name: 'manager-approval.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 approved by Dana') }
 
 test('a request goes from one team to another and is completed', async ({ browser, request }) => {
   const seen = new Set<string>()
-  const founder = await browser.newPage()
-  const people = ['tess', 'max', 'rita', 'fay', 'nina'] as const
-  type Who = (typeof people)[number]
-  const page = {} as Record<Who, Page>
-  for (const p of people) page[p] = await (await browser.newContext()).newPage()
   let url = ''
+  let page = {} as Record<Who, Page>
 
   await test.step('setup: Operations (Tess, Max) takes Access requests; Finance is Rita and Fay', async () => {
-    const company = await companyWithSso(founder, request, seen, 'm3')
+    const company = await opsAndFinance(browser, request, seen, 'm3')
     url = company.url
-    for (const p of people) {
-      await firstSsoSignIn(page[p], url, `${p}@${company.domain}`, p[0].toUpperCase() + p.slice(1))
-    }
-    for (const req of await companyApi<IdRow[]>(founder, url, 'GET', '/api/admin/access-requests')) {
-      await companyApi(founder, url, 'POST', `/api/admin/access-requests/${req.id}/approve`)
-    }
-    await companyApi(page.tess, url, 'POST', '/api/team-space-requests', { name: 'Operations', acronym: 'OPS' })
-    await companyApi(page.rita, url, 'POST', '/api/team-space-requests', { name: 'Finance', acronym: 'FIN' })
-    const spaces: Record<string, string> = {}
-    for (const req of await companyApi<IdRow[]>(founder, url, 'GET', '/api/admin/team-space-requests')) {
-      const approved = await companyApi<{ team_space_id: string; acronym: string }>(
-        founder, url, 'POST', `/api/admin/team-space-requests/${req.id}/approve`)
-      spaces[approved.acronym] = approved.team_space_id
-    }
-    const userId = async (who: Page, q: string) =>
-      (await companyApi<IdRow[]>(who, url, 'GET', `/api/users/search?q=${q}`))[0].id
-    await companyApi(page.tess, url, 'POST', `/api/teams/${spaces.OPS}/members`, { user_id: await userId(page.tess, 'max') })
-    await companyApi(page.rita, url, 'POST', `/api/teams/${spaces.FIN}/members`, { user_id: await userId(page.rita, 'fay') })
-    await companyApi(page.tess, url, 'POST', `/api/teams/${spaces.OPS}/ticket-types`, {
+    page = company.page
+    await companyApi(page.tess, url, 'POST', `/api/teams/${company.spaces.OPS}/ticket-types`, {
       name: 'Access request', description: 'Access to a company system.',
       sla_business_hours: 16, sla_clock_start: 'first_assigned',
       fields: [
