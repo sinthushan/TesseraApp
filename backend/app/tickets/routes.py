@@ -7,15 +7,18 @@ decided per ticket in app/tickets/permissions.py.
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_active_user
+from app.core.storage import get_storage
+from app.public.models import Tenant
 from app.teams import ticket_types
 from app.teams.statuses import effective_statuses
-from app.tenant.context import get_tenant_db
+from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import (
     Attachment,
     TeamMembership,
@@ -27,7 +30,7 @@ from app.tenant.models import (
     User,
     UserStatus,
 )
-from app.tickets import service
+from app.tickets import attachments, service
 from app.tickets.permissions import TicketAccess, access_for
 from app.tickets.service import FieldErrors, TicketError, TicketForbidden, TicketNotFound
 
@@ -343,3 +346,39 @@ def remove_link(
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict[str, Any]:
     return _change(db, user, code, lambda a: service.remove_link(db, a, other))
+
+
+# ---------- files ----------
+
+
+@router.post("/attachments", status_code=201)
+def upload(
+    files: list[UploadFile] = File(...),  # noqa: B008
+    user: User = Depends(require_active_user),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> list[dict[str, Any]]:
+    """Store files for a form answer or a comment; returns their ids (pending until used)."""
+    try:
+        saved = attachments.save_uploads(db, user, tenant.schema_name, files)
+    except TicketError as exc:
+        raise http_error(exc) from exc
+    db.commit()
+    return [_attachment(a) for a in saved]
+
+
+@router.get("/attachments/{attachment_id}")
+def download(
+    attachment_id: uuid.UUID,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> StreamingResponse:
+    try:
+        attachment = attachments.readable(db, user, attachment_id)
+    except TicketNotFound as exc:
+        raise http_error(exc) from exc
+    return StreamingResponse(
+        get_storage().open(attachment.storage_key),
+        media_type=attachment.content_type,
+        headers=attachments.download_headers(attachment),
+    )

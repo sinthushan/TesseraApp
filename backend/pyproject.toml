@@ -16,7 +16,8 @@ dependencies = [
     "joserfc>=1.0",
     "cryptography>=43",
     "httpx>=0.28",
-    "boto3>=1.35",  # AWS KMS (SSO secrets); SES later
+    "boto3>=1.35",  # AWS KMS (SSO secrets), S3 (attachments)
+    "python-multipart>=0.0.20",  # FastAPI file uploads (ticket attachments)
 ]
 
 [project.optional-dependencies]
