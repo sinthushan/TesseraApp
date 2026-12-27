@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_company_admin
 from app.tenant.context import get_tenant_db
-from app.tenant.models import AuditLog, CompanySetting, StatusDefinition, User
+from app.tenant.models import AuditLog, StatusDefinition, User
+from app.tenant.settings import COMPLETED, get_setting, normalize_status_names, put_setting
 
 router = APIRouter(prefix="/api/admin")
 
-COMPLETED = "Completed"
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -26,19 +26,6 @@ DEFAULT_BUSINESS_HOURS: dict = {
     "weekly": {d: [["09:00", "17:00"]] if d not in ("sat", "sun") else [] for d in DAYS},
     "holidays": [],
 }
-
-
-def _get_setting(db: Session, key: str, default: dict) -> dict:
-    row = db.get(CompanySetting, key)
-    return dict(row.value) if row else dict(default)
-
-
-def _put_setting(db: Session, key: str, value: dict) -> None:
-    row = db.get(CompanySetting, key)
-    if row is None:
-        db.add(CompanySetting(key=key, value=value))
-    else:
-        row.value = value
 
 
 # ---------- business hours ----------
@@ -88,7 +75,7 @@ def get_business_hours(
     _admin: User = Depends(require_company_admin),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict:
-    return _get_setting(db, "business_hours", DEFAULT_BUSINESS_HOURS)
+    return get_setting(db, "business_hours", DEFAULT_BUSINESS_HOURS)
 
 
 @router.put("/business-hours")
@@ -98,7 +85,7 @@ def put_business_hours(
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict:
     value = body.model_dump(mode="json")
-    _put_setting(db, "business_hours", value)
+    put_setting(db, "business_hours", value)
     db.add(AuditLog(actor_user_id=admin.id, action="settings.business_hours", details=value))
     db.commit()
     return value
@@ -121,30 +108,23 @@ class Policies(BaseModel):
 
     @model_validator(mode="after")
     def _completed_is_mandatory(self) -> "Policies":
-        names = [s.strip() for s in self.statuses]
-        if any(not n or len(n) > 50 for n in names):
-            raise ValueError("Status names must be 1–50 characters.")
-        if len({n.lower() for n in names}) != len(names):
-            raise ValueError("Status names must be unique.")
-        if COMPLETED not in names:
-            raise ValueError(f"The {COMPLETED} status is mandatory and can't be removed.")
-        self.statuses = names
+        self.statuses = normalize_status_names(self.statuses)
         return self
 
 
 def _policies(db: Session) -> dict:
     statuses = db.scalars(select(StatusDefinition).order_by(StatusDefinition.position)).all()
     return {
-        "status_policy_enforced": _get_setting(db, "status_policy", {"enforced": False})[
+        "status_policy_enforced": get_setting(db, "status_policy", {"enforced": False})[
             "enforced"
         ],
         "statuses": [
             {"name": s.name, "is_done": s.is_done, "is_protected": s.is_protected} for s in statuses
         ],
-        "require_comment_on_status_change": _get_setting(
+        "require_comment_on_status_change": get_setting(
             db, "require_comment_on_status_change", {"enabled": False}
         )["enabled"],
-        "notification_defaults": _get_setting(
+        "notification_defaults": get_setting(
             db, "notification_defaults", NotificationDefaults().model_dump()
         ),
     }
@@ -175,11 +155,11 @@ def put_policies(
         else:
             db.add(StatusDefinition(name=name, position=position, is_done=False))
 
-    _put_setting(db, "status_policy", {"enforced": body.status_policy_enforced})
-    _put_setting(
+    put_setting(db, "status_policy", {"enforced": body.status_policy_enforced})
+    put_setting(
         db, "require_comment_on_status_change", {"enabled": body.require_comment_on_status_change}
     )
-    _put_setting(db, "notification_defaults", body.notification_defaults.model_dump())
+    put_setting(db, "notification_defaults", body.notification_defaults.model_dump())
     db.add(AuditLog(actor_user_id=admin.id, action="settings.policies", details=body.model_dump()))
     db.commit()
     return _policies(db)
