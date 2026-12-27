@@ -18,12 +18,14 @@ from app.billing.stripe_service import create_checkout_session
 from app.core.config import get_settings
 from app.core.db import PublicSession
 from app.core.email import send_email
+from app.public import reservations
 from app.public.domains import (
     SignupRejected,
     check_email_can_sign_up,
     check_slug_available,
 )
 from app.public.models import SignupVerification
+from app.public.reservations import slug_is_held
 
 OTP_PURPOSE = "signup"
 SIGNUP_TOKEN_MAX_AGE_SECONDS = 3600
@@ -147,7 +149,8 @@ def verify(body: VerifyRequest) -> dict[str, str]:
 def slug_available(slug: str) -> dict[str, object]:
     with PublicSession() as session:
         try:
-            check_slug_available(session, slug)
+            if slug_is_held(session, check_slug_available(session, slug)):
+                raise SignupRejected(reservations.TAKEN)
         except SignupRejected as exc:
             return {"available": False, "message": str(exc)}
     return {"available": True, "message": ""}
@@ -163,18 +166,29 @@ def checkout(body: CheckoutRequest) -> dict[str, str]:
         ) from exc
     email: str = payload["email"]
 
-    with PublicSession() as session:
-        try:
+    try:
+        with PublicSession.begin() as session:
             domain = check_email_can_sign_up(session, email)
             slug = check_slug_available(session, body.slug)
-        except SignupRejected as exc:
-            raise _reject(exc) from exc
+            deadline = reservations.reserve(
+                session, slug=slug, email_domain=domain, email=email
+            )
+    except SignupRejected as exc:
+        raise _reject(exc) from exc
 
-    url = create_checkout_session(
-        email=email,
-        email_domain=domain,
-        company_name=body.company_name.strip(),
-        slug=slug,
-        admin_name=body.admin_name.strip(),
-    )
+    try:
+        session_id, url = create_checkout_session(
+            email=email,
+            email_domain=domain,
+            company_name=body.company_name.strip(),
+            slug=slug,
+            admin_name=body.admin_name.strip(),
+            expires_at=deadline,
+        )
+    except Exception:
+        with PublicSession.begin() as session:
+            reservations.release(session, slug)  # no payment page exists for it
+        raise
+    with PublicSession.begin() as session:
+        reservations.attach_checkout_session(session, slug, session_id)
     return {"checkout_url": url}

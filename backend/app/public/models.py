@@ -78,3 +78,19 @@ class StripeEvent(PublicBase):
     id: Mapped[str] = mapped_column(String(255), primary_key=True)
     type: Mapped[str] = mapped_column(String(100))
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SignupReservation(PublicBase):
+    """Holds a company address and email domain for one sign-up while it pays, so nobody
+    else can pay for the same address before the webhook creates the company."""
+
+    __tablename__ = "signup_reservations"
+    __table_args__ = {"schema": "public"}
+
+    slug: Mapped[str] = mapped_column(String(63), primary_key=True)
+    email_domain: Mapped[str] = mapped_column(String(253), unique=True)
+    email: Mapped[str] = mapped_column(String(320))
+    checkout_session_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    # When the Checkout Session stops accepting payment (Stripe enforces it).
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

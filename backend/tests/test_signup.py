@@ -32,7 +32,7 @@ def test_full_signup_flow_returns_checkout_url(client, outbox, monkeypatch):
 
     def fake_checkout(**kwargs):
         captured.update(kwargs)
-        return "https://checkout.stripe.test/session"
+        return "cs_test_signup", "https://checkout.stripe.test/session"
 
     monkeypatch.setattr("app.public.signup.create_checkout_session", fake_checkout)
     email = _unique_email()
