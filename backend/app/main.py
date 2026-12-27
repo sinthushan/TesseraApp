@@ -9,6 +9,7 @@ from app.billing.routes import router as billing_router
 from app.core.proxy import TrustedProxyMiddleware
 from app.public.models import Tenant
 from app.public.signup import router as signup_router
+from app.teams.routes import router as teams_router
 from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import User
 from app.tenant.routes import router as member_router
@@ -22,6 +23,7 @@ for router in (
     admin_router,
     admin_settings_router,
     member_router,
+    teams_router,
 ):
     app.include_router(router)
 

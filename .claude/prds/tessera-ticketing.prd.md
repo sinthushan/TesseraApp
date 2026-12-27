@@ -99,8 +99,8 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 
 | # | Milestone | Outcome | Status | Plan |
 |---|---|---|---|---|
-| 1 | Company onboarding | A company can sign up and get its own isolated tenant; the corporate admin connects SSO, sets business hours and company policies, and approves team spaces and users | in-progress | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [infra](../../docs/infrastructure.md) |
-| 2 | Team self-service | A team admin can add and remove members (removed members' open tickets return to the team basket) and define ticket types with custom intake forms, SLAs and statuses, within company policy | pending | — |
+| 1 | Company onboarding | A company can sign up and get its own isolated tenant; the corporate admin connects SSO, sets business hours and company policies, and approves team spaces and users | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [infra](../../docs/infrastructure.md) |
+| 2 | Team self-service | A team admin can add and remove members (removed members' open tickets return to the team basket) and define ticket types with custom intake forms, SLAs and statuses, within company policy | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | pending | — |
 | 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | pending | — |
 | 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | pending | — |
@@ -116,6 +116,16 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **Sign-in:** an emailed one-time code until the company sets up SSO (OIDC first, SAML later). After that, members must use SSO, while company admins keep the emailed code as an emergency way in.
 - **Data location:** everything is stored in Canada (`ca-central-1`) with one disclosed exception. Stripe holds billing details only (company name, admin email, card) outside Canada, and never ticket content.
 - **Business hours:** one calendar for the whole company (time zone, weekly hours, holidays) in the MVP. Per-team calendars are deferred.
+
+## Decisions (Milestone 2 planning, 2026-12)
+- **Team statuses:** when the company doesn't enforce a status policy, each team owns its list. It starts as a copy of the company list; team admins add, rename, reorder and remove statuses. `Completed` is always there, can't be renamed, and is the only "done" status. When the company turns the policy on, its list applies to every team; team lists are kept and come back if the policy is turned off.
+- **Intake form fields:** short text, long text, dropdown (pick one), checkboxes (pick any), number, date, yes/no and file upload. Every ticket also has a built-in title. Files are defined in the form now and stored from Milestone 3.
+- **Forms are versioned:** changing a type's questions saves a new version, and tickets keep the version they were filed with.
+- **SLA:** at most one target per ticket type: "complete within N business hours", with the clock starting either when the ticket is requested or when it's first assigned to someone in the owning team. A type can have no SLA.
+- **Ticket types are archived, never deleted.** Archived types can't be filed against or edited; names must be unique among a team's active types.
+- **Team membership:** team admins add people from the company's active users (seats stay with the company admin). A team can have several team admins and always keeps at least one; company admins can manage any team. Deactivating a user removes them from every team.
+- **Visibility:** everyone in the company can see a team's active ticket types (to file against them); only the team sees its members, statuses and archived types.
+- **For Milestone 3:** removing someone from a team (or deactivating them) goes through one function, which is where their open tickets will return to the team basket.
 
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
@@ -134,7 +144,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [ ] **Compliance demand:** at what point do buyers require certifications (for example SOC 2) or a review by a privacy advisor? Validate with your first buyers outside the pilot.
 - [ ] **Leaving Tessera:** when a company cancels, can it export all of its data, and how long is the data kept before deletion?
 - [x] ~~Status policy and team flexibility~~: resolved. Under a company policy, the status list is fixed.
-- [ ] **Statuses with no company policy:** if the company doesn't enforce a policy, does each team define its own full status list?
+- [x] **Statuses with no company policy:** if the company doesn't enforce a policy, does each team define its own full status list? *Yes: see Decisions (Milestone 2).*
 - [x] ~~When the SLA clock starts~~: resolved. Each ticket type chooses: when the ticket is requested, or when it is first assigned to a member of the owning team.
 - [x] ~~When the SLA clock stops~~: resolved. It stops when the ticket moves to the mandatory `Completed` status, the only status that counts as done.
 - [x] ~~Reopening~~: resolved. `Completed` is final. Follow-up work goes in a new ticket, linked with "relates to".
@@ -170,4 +180,4 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | Large vendors cut prices or ship "lite" editions | Medium | Medium | Compete on data control, flexibility and setup simplicity, not only price |
 
 ---
-*Status: Milestone 1 in progress. Milestones 2–7 pending planning via /plan.*
+*Status: Milestones 1–2 complete. Milestones 3–7 pending planning via /plan.*

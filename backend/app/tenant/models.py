@@ -194,3 +194,65 @@ class AuditLog(TenantBase):
     action: Mapped[str] = mapped_column(String(100))
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# ---------- team self-service (Milestone 2) ----------
+# Foreign keys live in the migrations, as for the tables above.
+
+
+class TeamStatus(TenantBase):
+    """A team's own status list, used while the company doesn't enforce a status policy.
+    Seeded from the company list when the team is created; Completed is always present and
+    protected. (Unique per team, case-insensitive: enforced by an index in the migration.)"""
+
+    __tablename__ = "team_statuses"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    team_space_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(50))
+    position: Mapped[int] = mapped_column(Integer)
+    is_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_protected: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SlaClockStart(enum.StrEnum):
+    REQUESTED = "requested"  # when the ticket is created
+    FIRST_ASSIGNED = "first_assigned"  # when first assigned to a member of the owning team
+
+
+class TicketType(TenantBase):
+    """What another team can file against this team: a name, an intake form (versioned in
+    ticket_type_forms) and an optional SLA. Archived, never deleted: tickets point at it.
+    (Active names are unique per team: partial index in the migration.)"""
+
+    __tablename__ = "ticket_types"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_space_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    description: Mapped[str] = mapped_column(String(2000), default="")
+    # "Complete within N business hours" (company business hours). None = no SLA.
+    sla_business_hours: Mapped[int | None] = mapped_column(Integer)
+    sla_clock_start: Mapped[SlaClockStart] = mapped_column(
+        _enum(SlaClockStart, "sla_clock_start"), default=SlaClockStart.REQUESTED
+    )
+    current_form_version: Mapped[int] = mapped_column(Integer, default=1)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[uuid.UUID] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TicketTypeForm(TenantBase):
+    """One immutable version of a ticket type's intake form. Tickets (Milestone 3) record
+    the version they were filed with, so editing a form never changes old tickets."""
+
+    __tablename__ = "ticket_type_forms"
+    __table_args__ = _SCHEMA
+
+    ticket_type_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    fields: Mapped[list] = mapped_column(JSON)
+    created_by: Mapped[uuid.UUID] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -60,3 +60,23 @@ def test_unknown_or_public_host_gets_404():
     client = TestClient(app)
     assert client.get("/api/company", headers={"host": "nope.tessera.localhost"}).status_code == 404
     assert client.get("/api/company", headers={"host": "tessera.localhost"}).status_code == 404
+
+
+def test_team_space_ids_from_another_company_are_not_found(admin_client, company_client):
+    """Bravo's own admin, on Bravo's subdomain, asking for Alpha's team space and ticket
+    type by id: every team route answers 404 (the ids don't exist in Bravo's schema)."""
+    alpha = admin_client
+    alpha.add_user("tess@alpha.example", "Tess")
+    space = alpha.make_team("Operations", "OPS", "tess@alpha.example")
+    type_id = alpha.post(f"/api/teams/{space}/ticket-types",
+                         json={"name": "Access", "fields": []}).json()["id"]
+    bravo = company_client("Bravo")
+    bravo.login_with_code(bravo.admin_email)
+
+    for url in (f"/api/teams/{space}", f"/api/teams/{space}/members",
+                f"/api/teams/{space}/statuses", f"/api/teams/{space}/ticket-types",
+                f"/api/teams/{space}/ticket-types/{type_id}"):
+        assert bravo.get(url).status_code == 404, url
+    assert bravo.post(f"/api/teams/{space}/ticket-types",
+                      json={"name": "x", "fields": []}).status_code == 404
+    assert "tess@alpha.example" not in {u["email"] for u in bravo.get("/api/users/search").json()}

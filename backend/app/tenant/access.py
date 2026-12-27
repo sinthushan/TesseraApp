@@ -11,14 +11,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import end_all_sessions_for
+from app.teams.members import remove_from_all_teams
+from app.tenant.audit import audit
 from app.tenant.models import (
     AccessRequest,
-    AuditLog,
     RequestStatus,
+    StatusDefinition,
     TeamMembership,
     TeamRole,
     TeamSpace,
     TeamSpaceRequest,
+    TeamStatus,
     User,
     UserRole,
     UserStatus,
@@ -39,10 +42,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _audit(db: Session, actor: uuid.UUID | None, action: str, **details: object) -> None:
-    db.add(AuditLog(actor_user_id=actor, action=action, details=details))
-
-
 # ---------- people ----------
 
 
@@ -52,7 +51,7 @@ def on_first_sso_login(db: Session, *, email: str, display_name: str) -> User:
     db.add(user)
     db.flush()
     db.add(AccessRequest(user_id=user.id))
-    _audit(db, user.id, "access.requested", email=user.email)
+    audit(db, user.id, "access.requested", email=user.email)
     return user
 
 
@@ -72,7 +71,7 @@ def approve_access(db: Session, request_id: uuid.UUID, admin: User) -> User:
         raise NotFound("User not found")
     req.status, req.decided_at, req.decided_by = RequestStatus.APPROVED, _now(), admin.id
     user.status = UserStatus.ACTIVE
-    _audit(db, admin.id, "access.approved", user_id=str(user.id), email=user.email)
+    audit(db, admin.id, "access.approved", user_id=str(user.id), email=user.email)
     return user
 
 
@@ -84,13 +83,14 @@ def reject_access(db: Session, request_id: uuid.UUID, admin: User) -> User:
     req.status, req.decided_at, req.decided_by = RequestStatus.REJECTED, _now(), admin.id
     user.status = UserStatus.DEACTIVATED
     end_all_sessions_for(db, user.id)
-    _audit(db, admin.id, "access.rejected", user_id=str(user.id), email=user.email)
+    audit(db, admin.id, "access.rejected", user_id=str(user.id), email=user.email)
     return user
 
 
 def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
-    """Remove someone from the company. Their team memberships stay on record; returning
-    their open tickets to each team's basket arrives with tickets in Milestone 3."""
+    """Remove someone from the company, and from every team they were in (each removal goes
+    through remove_from_team, which also returns their open tickets to that team's basket
+    once tickets exist)."""
     user = db.get(User, user_id)
     if user is None:
         raise NotFound("User not found")
@@ -106,7 +106,8 @@ def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
             raise AccessError("A company must keep at least one active admin.")
     user.status = UserStatus.DEACTIVATED
     end_all_sessions_for(db, user.id)
-    _audit(db, admin.id, "user.deactivated", user_id=str(user.id), email=user.email)
+    remove_from_all_teams(db, user.id, admin)
+    audit(db, admin.id, "user.deactivated", user_id=str(user.id), email=user.email)
     return user
 
 
@@ -138,7 +139,7 @@ def request_team_space(
     )
     db.add(req)
     db.flush()
-    _audit(db, requester.id, "team_space.requested", name=name, acronym=acronym)
+    audit(db, requester.id, "team_space.requested", name=name, acronym=acronym)
     return req
 
 
@@ -166,14 +167,26 @@ def approve_team_space(
     db.add(
         TeamMembership(team_space_id=space.id, user_id=req.requested_by, role=TeamRole.TEAM_ADMIN)
     )
+    # The team starts with a copy of the company status list (used while the company doesn't
+    # enforce a status policy; the team admin can then make it their own).
+    for status in db.scalars(select(StatusDefinition).order_by(StatusDefinition.position)):
+        db.add(
+            TeamStatus(
+                team_space_id=space.id,
+                name=status.name,
+                position=status.position,
+                is_done=status.is_done,
+                is_protected=status.is_protected,
+            )
+        )
     req.status, req.decided_at, req.decided_by = RequestStatus.APPROVED, _now(), admin.id
     req.acronym, req.team_space_id = final_acronym, space.id
-    _audit(db, admin.id, "team_space.approved", name=space.name, acronym=space.acronym)
+    audit(db, admin.id, "team_space.approved", name=space.name, acronym=space.acronym)
     return space
 
 
 def reject_team_space(db: Session, request_id: uuid.UUID, admin: User) -> TeamSpaceRequest:
     req = _pending_space_request(db, request_id)
     req.status, req.decided_at, req.decided_by = RequestStatus.REJECTED, _now(), admin.id
-    _audit(db, admin.id, "team_space.rejected", name=req.name, acronym=req.acronym)
+    audit(db, admin.id, "team_space.rejected", name=req.name, acronym=req.acronym)
     return req

@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Container, Group, Paper, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Container, Group, Paper, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -53,7 +53,7 @@ export default function HomePage() {
               {spaces.data.map((s) => (
                 <Table.Tr key={s.id}>
                   <Table.Td><Badge variant="outline">{s.acronym}</Badge></Table.Td>
-                  <Table.Td>{s.name}</Table.Td>
+                  <Table.Td><Anchor component={Link} to={`/teams/${s.id}`}>{s.name}</Anchor></Table.Td>
                   <Table.Td><Text size="sm" c="dimmed">{s.my_role === 'team_admin' ? 'Team admin' : 'Member'}</Text></Table.Td>
                 </Table.Tr>
               ))}
