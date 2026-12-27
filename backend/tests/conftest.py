@@ -105,6 +105,49 @@ class CompanyClient:
     def put(self, url: str, **kw):
         return self.http.put(url, headers=self.headers(), **kw)
 
+    def patch(self, url: str, **kw):
+        return self.http.patch(url, headers=self.headers(), **kw)
+
+    def delete(self, url: str, **kw):
+        return self.http.delete(url, headers=self.headers(), **kw)
+
+    # ---- people and teams, created directly (the admin flows have their own tests) ----
+
+    def add_user(self, email: str, name: str = "", *, active: bool = True) -> str:
+        """Create a person in this company; returns their id."""
+        from app.core.db import tenant_session
+        from app.tenant.models import User, UserStatus
+
+        with tenant_session(self.tenant.schema_name) as db, db.begin():
+            user = User(
+                email=email.lower(),
+                display_name=name or email.split("@")[0].title(),
+                status=UserStatus.ACTIVE if active else UserStatus.PENDING,
+            )
+            db.add(user)
+            db.flush()
+            return str(user.id)
+
+    def as_user(self, email: str) -> "CompanyClient":
+        """Another browser, signed in as an active person in this company (email code)."""
+        other = CompanyClient(self.tenant, self.outbox)
+        other.login_with_code(email)
+        return other
+
+    def make_team(self, name: str, acronym: str, team_admin_email: str) -> str:
+        """An approved team space whose team admin is the given person; returns its id."""
+        from sqlalchemy import select
+
+        from app.core.db import tenant_session
+        from app.tenant import access
+        from app.tenant.models import User, UserRole
+
+        with tenant_session(self.tenant.schema_name) as db, db.begin():
+            requester = db.scalars(select(User).where(User.email == team_admin_email)).one()
+            admin = db.scalars(select(User).where(User.role == UserRole.COMPANY_ADMIN)).first()
+            req = access.request_team_space(db, requester, name=name, acronym=acronym, reason="")
+            return str(access.approve_team_space(db, req.id, admin).id)
+
 
 @pytest.fixture
 def company_client(make_company, outbox):

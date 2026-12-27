@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import end_all_sessions_for
+from app.teams.members import remove_from_all_teams
 from app.tenant.audit import audit
 from app.tenant.models import (
     AccessRequest,
@@ -87,8 +88,9 @@ def reject_access(db: Session, request_id: uuid.UUID, admin: User) -> User:
 
 
 def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
-    """Remove someone from the company. Their team memberships stay on record; returning
-    their open tickets to each team's basket arrives with tickets in Milestone 3."""
+    """Remove someone from the company, and from every team they were in (each removal goes
+    through remove_from_team, which also returns their open tickets to that team's basket
+    once tickets exist)."""
     user = db.get(User, user_id)
     if user is None:
         raise NotFound("User not found")
@@ -104,6 +106,7 @@ def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
             raise AccessError("A company must keep at least one active admin.")
     user.status = UserStatus.DEACTIVATED
     end_all_sessions_for(db, user.id)
+    remove_from_all_teams(db, user.id, admin)
     audit(db, admin.id, "user.deactivated", user_id=str(user.id), email=user.email)
     return user
 
