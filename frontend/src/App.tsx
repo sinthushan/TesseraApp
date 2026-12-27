@@ -24,6 +24,8 @@ const SignupSuccessPage = lazy(() => import('./pages/public/SignupSuccessPage'))
 const TeamSpaceLayout = lazy(() => import('./pages/team/TeamSpaceLayout'))
 const MembersPage = lazy(() => import('./pages/team/MembersPage'))
 const StatusesPage = lazy(() => import('./pages/team/StatusesPage'))
+const TicketTypesPage = lazy(() => import('./pages/team/TicketTypesPage'))
+const TicketTypeEditPage = lazy(() => import('./pages/team/TicketTypeEditPage'))
 
 const fullPageLoader = <Center h="100vh"><Loader /></Center>
 
@@ -64,6 +66,8 @@ function CompanySite() {
           <Route index element={<Navigate to="members" replace />} />
           <Route path="members" element={<MembersPage />} />
           <Route path="statuses" element={<StatusesPage />} />
+          <Route path="ticket-types" element={<TicketTypesPage />} />
+          <Route path="ticket-types/:typeId" element={<TicketTypeEditPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
