@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
+from app.notifications.queue import note_event
 from app.teams import ticket_types
 from app.teams.forms import FileField, parse_fields, validate_answers
 from app.teams.statuses import effective_statuses
@@ -60,10 +61,13 @@ def now() -> datetime:
 
 
 def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, **data: Any) -> None:
-    """Add a history event, bump updated_at, and mirror it into the company audit log."""
+    """Add a history event, bump updated_at, mirror it into the company audit log, and
+    queue its emails (sent by the worker once the change has committed)."""
     at = now()
-    db.add(TicketEvent(ticket_id=ticket.id, actor_id=actor_id, kind=kind, data=data,
-                       created_at=at))
+    ticket_event = TicketEvent(ticket_id=ticket.id, actor_id=actor_id, kind=kind, data=data,
+                               created_at=at)
+    db.add(ticket_event)
+    note_event(db, ticket, ticket_event)
     ticket.updated_at = at
     audit(db, actor_id, f"ticket.{kind}", code=ticket.code, **data)
 
