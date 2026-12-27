@@ -4,17 +4,18 @@ Under a company status policy every team uses the company list. Without one, eac
 uses its own list (seeded from the company list when the team was created). Team lists are
 kept while a policy is on, so turning it off again restores each team's choices.
 
-Edits keep each status's row id: renaming "In progress" to "Working" updates the row
-rather than replacing it, so tickets that point at it (Milestone 3) follow the rename.
+Edits keep each status's row id, so a rename is known to be a rename (not a removal plus
+an addition). Tickets store their status by name: a rename is carried onto the team's
+tickets in the same transaction, and a status that open tickets are in can't be removed.
 """
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.tenant.audit import audit
-from app.tenant.models import StatusDefinition, TeamSpace, TeamStatus, User
+from app.tenant.models import StatusDefinition, TeamSpace, TeamStatus, Ticket, User
 from app.tenant.settings import COMPLETED, normalize_status_names, status_policy_enforced
 
 
@@ -72,8 +73,25 @@ def replace_team_statuses(
         if status.is_protected and status.id not in kept_ids:
             raise StatusError(f"The {COMPLETED} status is mandatory and can't be removed.")
 
+    removed = existing.keys() - set(kept_ids)
+    for status_id in removed:
+        name = existing[status_id].name
+        in_use = db.scalar(
+            select(func.count()).where(
+                Ticket.team_space_id == space.id,
+                Ticket.completed_at.is_(None),
+                Ticket.status == name,
+            )
+        )
+        if in_use:
+            tickets = "ticket is" if in_use == 1 else "tickets are"
+            raise StatusError(
+                f"{in_use} open {tickets} in {name}. Move them to another status first."
+            )
+    old_names = {status_id: existing[status_id].name for status_id in kept_ids}
+
     # Removed statuses go first, so a new status may reuse a removed one's name.
-    for status_id in existing.keys() - set(kept_ids):
+    for status_id in removed:
         db.delete(existing[status_id])
     db.flush()
     # Park kept rows on temporary names, so swapping two names can't trip the unique index.
@@ -88,4 +106,10 @@ def replace_team_statuses(
         if status.is_protected and name != COMPLETED:
             raise StatusError(f"The {COMPLETED} status can't be renamed.")
         status.name, status.position = name, position
+        if old_names[item.id] != name:
+            db.execute(
+                update(Ticket)
+                .where(Ticket.team_space_id == space.id, Ticket.status == old_names[item.id])
+                .values(status=name)
+            )
     audit(db, actor.id, "team.statuses_changed", team=space.acronym, statuses=names)

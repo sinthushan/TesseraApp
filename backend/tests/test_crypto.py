@@ -111,11 +111,19 @@ def test_production_refuses_to_start_without_kms():
             secret_key="x" * 40,
             secure_cookies=True,
             kms_key_id=kms_key_id,
+            storage_backend="s3",
+            s3_bucket="tessera-files-ca",
         )
 
     with pytest.raises(ValueError, match="TESSERA_KMS_KEY_ID"):
         production("")
     assert production("alias/tessera-secrets").kms_key_id
+
+
+def test_production_refuses_local_file_storage():
+    with pytest.raises(ValueError, match="TESSERA_STORAGE_BACKEND"):
+        Settings(environment="production", secret_key="x" * 40, secure_cookies=True,
+                 kms_key_id="alias/k", storage_backend="local")
 
 
 def test_calls_match_the_real_kms_api(monkeypatch):

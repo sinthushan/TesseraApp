@@ -256,3 +256,101 @@ class TicketTypeForm(TenantBase):
     fields: Mapped[list] = mapped_column(JSON)
     created_by: Mapped[uuid.UUID] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# ---------- tickets (Milestone 3) ----------
+# Foreign keys live in the migrations, as for the tables above.
+
+
+class Ticket(TenantBase):
+    """A request filed against another team's ticket type. Lives in the owning team's space;
+    its code (OPS-0001) is the owning team's acronym plus that team's next number.
+
+    The form version and SLA are copied from the type at filing, so later edits to the type
+    never change an existing ticket. The status is stored by name (team lists can be renamed:
+    the rename is carried onto tickets). completed_at is set exactly when the status becomes
+    Completed, after which the ticket is final."""
+
+    __tablename__ = "tickets"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_space_id: Mapped[uuid.UUID] = mapped_column()
+    number: Mapped[int] = mapped_column(Integer)
+    code: Mapped[str] = mapped_column(String(20), unique=True)
+    ticket_type_id: Mapped[uuid.UUID] = mapped_column()
+    form_version: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    answers: Mapped[dict] = mapped_column(JSON, default=dict)
+    requester_id: Mapped[uuid.UUID] = mapped_column()
+    # The team the requester filed for (their team sees the ticket). None = filed by
+    # someone in no team.
+    requester_team_id: Mapped[uuid.UUID | None] = mapped_column()
+    assignee_id: Mapped[uuid.UUID | None] = mapped_column()
+    status: Mapped[str] = mapped_column(String(50))
+    sla_business_hours: Mapped[int | None] = mapped_column(Integer)
+    sla_clock_start: Mapped[SlaClockStart] = mapped_column(_enum(SlaClockStart, "sla_clock_start"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    first_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TicketEvent(TenantBase):
+    """Append-only history of a ticket: created, assigned, status_changed, commented,
+    linked, unlinked. SLA reporting (Milestone 5) is calculated from these events, including
+    the pauses while a ticket is assigned back to its requester."""
+
+    __tablename__ = "ticket_events"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    actor_id: Mapped[uuid.UUID | None] = mapped_column()  # None = the system (offboarding)
+    kind: Mapped[str] = mapped_column(String(30))
+    data: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TicketComment(TenantBase):
+    __tablename__ = "ticket_comments"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    ticket_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    author_id: Mapped[uuid.UUID] = mapped_column()
+    body: Mapped[str] = mapped_column(String(10000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Attachment(TenantBase):
+    """A file's metadata; the bytes are in app.core.storage under storage_key. Uploaded first
+    (pending: no ticket yet, only its uploader can use it), then claimed by a ticket's form
+    answer (field_key) or by a comment (comment_id)."""
+
+    __tablename__ = "attachments"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column()
+    ticket_id: Mapped[uuid.UUID | None] = mapped_column(index=True)
+    comment_id: Mapped[int | None] = mapped_column(Integer)
+    field_key: Mapped[str | None] = mapped_column(String(40))
+    filename: Mapped[str] = mapped_column(String(255))
+    content_type: Mapped[str] = mapped_column(String(255))
+    size: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TicketLink(TenantBase):
+    """A "relates to" link between two tickets of the same owning team. Undirected: stored
+    once with ticket_a < ticket_b, shown on both tickets."""
+
+    __tablename__ = "ticket_links"
+    __table_args__ = _SCHEMA
+
+    ticket_a: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    ticket_b: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    created_by: Mapped[uuid.UUID] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
