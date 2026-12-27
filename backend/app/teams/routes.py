@@ -7,12 +7,12 @@ company admin). See app/teams/permissions.py.
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_active_user
-from app.teams import members
+from app.teams import members, statuses
 from app.teams.permissions import TeamContext, require_team_manager, require_team_member
 from app.tenant.context import get_tenant_db
 from app.tenant.models import TeamRole, User, UserStatus
@@ -128,3 +128,41 @@ def remove_member(
         raise _bad_request(exc) from exc
     db.commit()
     return {"status": "removed"}
+
+
+# ---------- statuses ----------
+
+
+@router.get("/teams/{space_id}/statuses")
+def get_statuses(
+    ctx: TeamContext = Depends(require_team_member),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    source, items = statuses.effective_statuses(db, ctx.space)
+    return {"source": source, "editable": source == "team" and ctx.can_manage, "statuses": items}
+
+
+class StatusItemIn(BaseModel):
+    id: int | None = None
+    name: str = Field(max_length=50)
+
+
+class StatusesIn(BaseModel):
+    statuses: list[StatusItemIn] = Field(max_length=20)
+
+
+@router.put("/teams/{space_id}/statuses")
+def put_statuses(
+    body: StatusesIn,
+    ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    try:
+        statuses.replace_team_statuses(
+            db, ctx.space, [statuses.StatusItem(i.id, i.name) for i in body.statuses], ctx.user
+        )
+    except statuses.StatusError as exc:
+        raise _bad_request(exc) from exc
+    db.commit()
+    source, items = statuses.effective_statuses(db, ctx.space)
+    return {"source": source, "editable": True, "statuses": items}
