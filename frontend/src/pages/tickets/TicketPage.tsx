@@ -238,7 +238,7 @@ function StatusPanel({ ticket, onChange }: { ticket: TicketDetail; onChange: (st
         <Select label="New status" placeholder="Choose" data={ticket.statuses.filter((s) => s !== ticket.status)}
           value={status} onChange={(v) => setStatus(v === null ? null : String(v))} />
         {status === 'Completed' && <Text size="xs" c="dimmed">Completed is final: the ticket can't change after this.</Text>}
-        <Textarea label="Comment" autosize minRows={1} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
+        <Textarea label="Status comment" autosize minRows={1} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
         <Button disabled={!status} onClick={() => status && onChange(status, comment)}>Change status</Button>
       </Stack>
     </Paper>
