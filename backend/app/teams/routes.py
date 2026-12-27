@@ -5,17 +5,25 @@ company admin). See app/teams/permissions.py.
 """
 
 import uuid
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_active_user
-from app.teams import members, statuses
-from app.teams.permissions import TeamContext, require_team_manager, require_team_member
+from app.teams import members, statuses, ticket_types
+from app.teams.forms import MAX_FIELDS, FormDefinition, FormField, validate_answers
+from app.teams.permissions import (
+    TeamContext,
+    require_team_manager,
+    require_team_member,
+    team_context,
+)
 from app.tenant.context import get_tenant_db
-from app.tenant.models import TeamRole, User, UserStatus
+from app.tenant.models import SlaClockStart, TeamRole, TicketType, User, UserStatus
 
 router = APIRouter(prefix="/api")
 
@@ -166,3 +174,149 @@ def put_statuses(
     db.commit()
     source, items = statuses.effective_statuses(db, ctx.space)
     return {"source": source, "editable": True, "statuses": items}
+
+
+# ---------- ticket types and intake forms ----------
+
+
+class TicketTypeIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(default="", max_length=2000)
+    sla_business_hours: int | None = Field(default=None, ge=1, le=2000)
+    sla_clock_start: SlaClockStart = SlaClockStart.REQUESTED
+    fields: list[FormField] = Field(default_factory=list, max_length=MAX_FIELDS)
+
+    @model_validator(mode="after")
+    def _form(self) -> "TicketTypeIn":
+        FormDefinition(fields=self.fields)  # unique keys
+        return self
+
+
+def _type_summary(t: TicketType) -> dict[str, object]:
+    return {
+        "id": str(t.id),
+        "name": t.name,
+        "description": t.description,
+        "sla_business_hours": t.sla_business_hours,
+        "sla_clock_start": t.sla_clock_start.value,
+        "form_version": t.current_form_version,
+        "archived": t.archived_at is not None,
+    }
+
+
+def _type_detail(db: Session, t: TicketType) -> dict[str, object]:
+    return {**_type_summary(t), "fields": ticket_types.form(db, t).fields}
+
+
+def _visible_type(db: Session, ctx: TeamContext, type_id: uuid.UUID) -> TicketType:
+    """Anyone in the company can open an active type (to file against it); archived types
+    only show to the team itself."""
+    try:
+        t = ticket_types.get(db, ctx.space, type_id)
+    except ticket_types.TicketTypeNotFound as exc:
+        raise _not_found(exc) from exc
+    if t.archived_at is not None and not ctx.can_view:
+        raise HTTPException(status_code=404, detail="Ticket type not found")
+    return t
+
+
+@router.get("/teams/{space_id}/ticket-types")
+def list_ticket_types(
+    include_archived: bool = False,
+    ctx: TeamContext = Depends(team_context),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> list[dict[str, object]]:
+    rows = ticket_types.list_for_space(
+        db, ctx.space, include_archived=include_archived and ctx.can_view
+    )
+    return [_type_summary(t) for t in rows]
+
+
+@router.post("/teams/{space_id}/ticket-types", status_code=201)
+def create_ticket_type(
+    body: TicketTypeIn,
+    ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    try:
+        t = ticket_types.create(db, ctx.space, ctx.user, **body.model_dump(exclude={"fields"}),
+                                fields=body.fields)
+        db.commit()
+    except ticket_types.TicketTypeError as exc:
+        raise _bad_request(exc) from exc
+    except IntegrityError as exc:  # a concurrent save took the name first
+        raise HTTPException(status_code=400, detail="That name was just taken.") from exc
+    return _type_detail(db, t)
+
+
+@router.get("/teams/{space_id}/ticket-types/{type_id}")
+def get_ticket_type(
+    type_id: uuid.UUID,
+    ctx: TeamContext = Depends(team_context),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    return _type_detail(db, _visible_type(db, ctx, type_id))
+
+
+@router.put("/teams/{space_id}/ticket-types/{type_id}")
+def update_ticket_type(
+    type_id: uuid.UUID,
+    body: TicketTypeIn,
+    ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    t = _visible_type(db, ctx, type_id)
+    try:
+        ticket_types.update(db, ctx.space, t, ctx.user, **body.model_dump(exclude={"fields"}),
+                            fields=body.fields)
+        db.commit()
+    except ticket_types.TicketTypeError as exc:
+        raise _bad_request(exc) from exc
+    except IntegrityError as exc:
+        raise HTTPException(status_code=400, detail="That name was just taken.") from exc
+    return _type_detail(db, t)
+
+
+@router.post("/teams/{space_id}/ticket-types/{type_id}/archive")
+def archive_ticket_type(
+    type_id: uuid.UUID,
+    ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, object]:
+    t = _visible_type(db, ctx, type_id)
+    ticket_types.archive(db, ctx.space, t, ctx.user)
+    db.commit()
+    return _type_summary(t)
+
+
+@router.get("/teams/{space_id}/ticket-types/{type_id}/versions")
+def ticket_type_versions(
+    type_id: uuid.UUID,
+    ctx: TeamContext = Depends(require_team_member),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> list[dict[str, object]]:
+    t = _visible_type(db, ctx, type_id)
+    return [
+        {"version": f.version, "created_at": f.created_at.isoformat(), "fields": f.fields}
+        for f in ticket_types.versions(db, t)
+    ]
+
+
+class FormCheckIn(BaseModel):
+    fields: list[FormField] = Field(max_length=MAX_FIELDS)
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _form(self) -> "FormCheckIn":
+        FormDefinition(fields=self.fields)  # unique keys
+        return self
+
+
+@router.post("/forms/validate")
+def check_form(
+    body: FormCheckIn,
+    _user: User = Depends(require_active_user),  # noqa: B008
+) -> dict[str, object]:
+    """The form builder's preview: checks answers with exactly the rules tickets will use."""
+    cleaned, errors = validate_answers(body.fields, body.answers)
+    return {"valid": not errors, "errors": errors, "cleaned": cleaned}
