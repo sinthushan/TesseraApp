@@ -9,7 +9,7 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 |---|---|---|
 | Database | RDS for PostgreSQL 16, Multi-AZ | One `public` schema plus one `t_<12 hex>` schema per company. Automated backups kept in-region. |
 | App | ECS Fargate (FastAPI under uvicorn), behind an ALB | Run `python -c "from app.core.migrations import migrate_all; migrate_all()"` as a one-off task before each deploy. |
-| Worker | ECS Fargate, a second service (1 task) from the same image | `python -m app.worker`: sends ticket emails (batched, retried), deletes uploads never attached to a ticket after a day (hourly), and re-syncs each company's Stripe seat count (daily). Same environment and task role as the app. Safe to run more than one: emails and jobs are claimed with row locks. Stops cleanly on SIGTERM. |
+| Worker | ECS Fargate, a second service (1 task) from the same image | `python -m app.worker`: sends ticket emails (batched, retried), checks SLAs every minute and records at-risk and breach warnings (which are emailed like other ticket changes), deletes uploads never attached to a ticket after a day (hourly), and re-syncs each company's Stripe seat count (daily). Same environment and task role as the app. Safe to run more than one: emails and jobs are claimed with row locks. Stops cleanly on SIGTERM. |
 | Frontend | S3 + CloudFront | Static Vite build. CloudFront serves `/api/*` from the ALB so cookies stay same-origin. |
 | Email | SES (SMTP interface) in ca-central-1 | `TESSERA_EMAIL_BACKEND=smtp`, SMTP credentials from Secrets Manager. Verify the sending domain with DKIM. |
 | Files | S3, SSE-KMS, private bucket (e.g. `tessera-files-ca`) | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
@@ -71,6 +71,16 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
   drift a missed sync left behind.
 - **Unused uploads.** The worker deletes uploads that never joined a ticket after a day
   (database row first, then the bytes).
+
+## Done in Milestone 5
+
+- **SLA warnings.** The worker's `sla_alerts` job (every minute) measures every open ticket
+  with an SLA against the company calendar and records one at-risk and one breach warning per
+  ticket. Its first run after deploying also freezes the SLA result of tickets completed
+  before Milestone 5.
+- **Scaling note.** Queue filtering by SLA state and the reports measure tickets in the app,
+  not in SQL: fine for team queues and a pilot's volumes; revisit (stored due times) if a
+  team keeps thousands of open tickets.
 
 ## Local development
 

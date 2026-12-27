@@ -103,7 +103,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | 2 | Team self-service | A team admin can add and remove members (removed members' open tickets return to the team basket) and define ticket types with custom intake forms, SLAs and statuses, within company policy | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
-| 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | pending | — |
+| 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | pending | — |
 | 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | pending | — |
 
@@ -146,6 +146,15 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **Not emailed:** filing a ticket and adding or removing links.
 - **Delivery:** emails are queued in the same transaction as the change and sent by a background worker, so a mail outage never blocks a ticket change; failed sends are retried for about five hours, then given up.
 
+## Decisions (Milestone 5 planning, 2026-12)
+- **Who sees reports:** team members see their own team's report and can download its tickets as CSV. Company admins see every team's numbers (counts, percentages, times) but still can't open tickets they otherwise couldn't see, and don't get a team's ticket CSV.
+- **SLA states:** a ticket's SLA is not started (waiting for first assignment, when the clock starts then), on track, at risk (in the last 25% of its time), breached, or paused (while it's with its requester); a completed ticket's SLA was met or missed. A breached ticket stays breached while paused.
+- **Measuring:** business time from the clock start to completion (or now) on the company calendar, minus the time the ticket was with its requester.
+- **History:** a ticket's result (met or missed, business time used) is frozen when it's completed, so later calendar edits never change past numbers. Open tickets use the current calendar.
+- **Reports:** completion (count, median and slowest-10% business hours from filing to completion, by type), open tickets now (by status, SLA state and age in working days, plus the basket) and SLA adherence (% met with a weekly trend), for the last 7, 30 or 90 days or chosen dates, optionally for one ticket type. "Time to complete" includes time with the requester, so it compares across types with and without an SLA.
+- **SLA warnings:** a new email, sent once when a ticket becomes at risk and once when it's breached, to its assignee if they're in the owning team, otherwise to the team's admins; never to the requester and never while paused. It follows the same company defaults, locks and personal choices as the other ticket emails. The warnings also appear in the ticket's history.
+- **CSV:** cells a spreadsheet would run as formulas are made inert.
+
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
 - [x] ~~API in MVP?~~: resolved. Yes: get, create, update and assign, with filters.
@@ -180,7 +189,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [x] ~~Team acronyms~~: mostly resolved in Milestone 1 planning. The requester proposes 2–5 uppercase letters, the corporate admin can edit them when approving, and the acronym can't change afterwards. It's unique within the company. After ticket number 9999 the number keeps counting (`OPS-10000`), decided in Milestone 3.
 - [x] ~~Business hours scope~~: resolved for the MVP. There is one company-wide calendar (time zone, weekly hours, holidays). Per-team or per-region calendars can come after the pilot if needed.
 - [x] ~~Visibility~~: resolved. The requester, the requester's team and the owning team can see the ticket. Only the assignee can change it.
-- [ ] **Reporting depth:** which reports are required for the MVP, and who can see them (team admin, corporate admin, members)?
+- [x] **Reporting depth:** which reports are required for the MVP, and who can see them (team admin, corporate admin, members)? *Resolved in Milestone 5: completion, open tickets and SLA adherence per team; members see their team's, company admins see every team's numbers.*
 - [ ] **Pricing model:** is the base price per seat, per company, or a flat license? (API access is already decided as a monthly add-on.) This affects the "cheaper than the giants" claim.
 - [ ] **Hypothesis metric fit:** SLA compliance can improve for reasons other than better intake forms. Should "back-and-forth before work starts" be the primary metric instead?
 
