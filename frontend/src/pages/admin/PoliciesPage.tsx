@@ -54,7 +54,7 @@ function PoliciesForm({ initial, onSaved }: { initial: Policies; onSaved: (p: Po
       <Paper withBorder p="md">
         <Switch
           label="Use one status list for every team"
-          description="When on, teams can't add their own statuses."
+          description="When on, every team uses this list. Each team's own list is kept, and comes back if you turn this off."
           checked={form.status_policy_enforced}
           onChange={(e) => setForm({ ...form, status_policy_enforced: e.currentTarget.checked })}
           mb="md"
