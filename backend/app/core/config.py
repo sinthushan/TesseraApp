@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""
+    # Load balancer addresses (comma-separated IPs/CIDRs) whose X-Forwarded-For header is
+    # trusted for the client IP. Empty = trust none (direct connections, local dev).
+    trusted_proxies: str = ""
+
     # Customer Portal configuration with subscription updates disabled (seats are Tessera's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""
