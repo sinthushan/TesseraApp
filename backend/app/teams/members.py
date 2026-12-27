@@ -85,8 +85,8 @@ def remove_from_team(
     leaving_company: bool = False,
 ) -> None:
     """Take someone out of a team. The one place membership ends, whether a team admin
-    removes them or they leave the company. (From Milestone 3 this is also where their
-    open tickets owned by this team return to the team's basket.)
+    removes them or they leave the company. Their open tickets owned by this team go back
+    to the team's basket.
 
     When the person is leaving the company, the last-admin rule doesn't apply: the company
     admin can promote someone afterwards, and blocking the departure would be worse."""
@@ -98,6 +98,9 @@ def remove_from_team(
     ):
         raise MembershipError("A team needs at least one team admin. Promote someone else first.")
     db.delete(membership)
+    from app.tickets.service import return_to_basket  # tickets build on teams, not v.v.
+
+    return_to_basket(db, user_id, actor, reason="left_team", team_space_id=space.id)
     audit(db, actor.id if actor else None, "team.member_removed", team=space.acronym,
           user_id=str(user_id), leaving_company=leaving_company)
 

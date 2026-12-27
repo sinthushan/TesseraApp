@@ -234,3 +234,112 @@ def get_ticket(
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict[str, Any]:
     return detail(db, _load(db, code, user))
+
+
+# ---------- working a ticket ----------
+
+
+class AssignIn(BaseModel):
+    assignee_id: uuid.UUID | None  # None = back to the team's basket
+    comment: str = Field(default="", max_length=service.MAX_COMMENT)
+
+
+class CommentOnlyIn(BaseModel):
+    comment: str = Field(default="", max_length=service.MAX_COMMENT)
+
+
+class StatusIn(BaseModel):
+    status: str = Field(min_length=1, max_length=50)
+    comment: str = Field(default="", max_length=service.MAX_COMMENT)
+
+
+class CommentIn(BaseModel):
+    body: str = Field(default="", max_length=service.MAX_COMMENT)
+    attachment_ids: list[uuid.UUID] = Field(default_factory=list,
+                                            max_length=service.MAX_COMMENT_FILES)
+
+
+class LinkIn(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+
+
+def _change(db: Session, user: User, code: str, action) -> dict[str, Any]:
+    """Load the ticket (locked, so two changes can't interleave), apply, commit, return it."""
+    try:
+        ticket = db.scalars(
+            select(Ticket).where(Ticket.code == code.strip().upper()).with_for_update()
+        ).first()
+        if ticket is None:
+            raise TicketNotFound(f"There's no ticket {code.strip().upper()}.")
+        access = access_for(db, ticket, user)
+        if not access.can_view:
+            raise TicketNotFound(f"There's no ticket {ticket.code} you can work on.")
+        action(access)
+    except (TicketError, TicketNotFound, TicketForbidden) as exc:
+        db.rollback()
+        raise http_error(exc) from exc
+    db.commit()
+    return detail(db, access_for(db, ticket, user))
+
+
+@router.post("/tickets/{code}/assign")
+def assign_ticket(
+    code: str,
+    body: AssignIn,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code,
+                   lambda a: service.assign(db, a, body.assignee_id, body.comment))
+
+
+@router.post("/tickets/{code}/send-back")
+def send_back(
+    code: str,
+    body: CommentOnlyIn,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code, lambda a: service.send_back(db, a, body.comment))
+
+
+@router.post("/tickets/{code}/status")
+def change_status(
+    code: str,
+    body: StatusIn,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code,
+                   lambda a: service.change_status(db, a, body.status, body.comment))
+
+
+@router.post("/tickets/{code}/comments")
+def comment(
+    code: str,
+    body: CommentIn,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code,
+                   lambda a: service.add_comment(db, a, body.body, body.attachment_ids))
+
+
+@router.post("/tickets/{code}/links")
+def add_link(
+    code: str,
+    body: LinkIn,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code, lambda a: service.add_link(db, a, body.code))
+
+
+@router.delete("/tickets/{code}/links/{other}")
+def remove_link(
+    code: str,
+    other: str,
+    user: User = Depends(require_active_user),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> dict[str, Any]:
+    return _change(db, user, code, lambda a: service.remove_link(db, a, other))
