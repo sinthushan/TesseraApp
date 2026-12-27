@@ -250,6 +250,7 @@ def oidc_callback(
     code: str,
     state: str,
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> RedirectResponse:
     try:
         saved = _oidc_serializer().loads(
@@ -268,7 +269,7 @@ def oidc_callback(
             code=code,
             redirect_uri=_redirect_uri(request),
             client_id=cfg.client_id,
-            client_secret=decrypt(cfg.client_secret_encrypted),
+            client_secret=decrypt(cfg.client_secret_encrypted, context=str(tenant.id)),
         )
         claims = oidc.validate_id_token(
             tokens["id_token"],
