@@ -354,3 +354,34 @@ class TicketLink(TenantBase):
     ticket_b: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     created_by: Mapped[uuid.UUID] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class NotificationPref(TenantBase):
+    """A user's own choice for one kind of email. No row = follow the company default."""
+
+    __tablename__ = "notification_prefs"
+    __table_args__ = _SCHEMA
+
+    user_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    event: Mapped[str] = mapped_column(String(30), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class NotificationQueue(TenantBase):
+    """One ticket change that one person should hear about. Added in the same transaction as
+    the change; the worker batches a person's rows for one ticket into a single email."""
+
+    __tablename__ = "notification_queue"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[uuid.UUID] = mapped_column()
+    ticket_id: Mapped[uuid.UUID] = mapped_column()
+    ticket_event_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(String(500))

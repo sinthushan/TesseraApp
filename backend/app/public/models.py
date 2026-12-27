@@ -94,3 +94,15 @@ class SignupReservation(PublicBase):
     # When the Checkout Session stops accepting payment (Stripe enforces it).
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ScheduledJob(PublicBase):
+    """When each background job last ran. The worker locks a job's row while running it, so
+    a second worker instance never runs the same job at the same time."""
+
+    __tablename__ = "scheduled_jobs"
+    __table_args__ = {"schema": "public"}
+
+    name: Mapped[str] = mapped_column(String(50), primary_key=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_result: Mapped[str | None] = mapped_column(String(500))

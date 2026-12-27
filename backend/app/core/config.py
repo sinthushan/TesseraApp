@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     local_storage_dir: str = "var/uploads"
     s3_bucket: str = ""
 
+    # Ticket emails: changes to one ticket for one person within this window become one
+    # email. The background worker (python -m app.worker) checks for due work this often.
+    notify_batch_seconds: int = 120
+    worker_poll_seconds: int = 15
+
     # Customer Portal configuration with subscription updates disabled (seats are Tessera's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""

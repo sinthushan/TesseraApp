@@ -7,6 +7,7 @@ from app.admin.settings_routes import router as admin_settings_router
 from app.auth.routes import router as auth_router
 from app.billing.routes import router as billing_router
 from app.core.proxy import TrustedProxyMiddleware
+from app.notifications.routes import router as notifications_router
 from app.public.models import Tenant
 from app.public.signup import router as signup_router
 from app.teams.routes import router as teams_router
@@ -26,6 +27,7 @@ for router in (
     member_router,
     teams_router,
     tickets_router,
+    notifications_router,
 ):
     app.include_router(router)
 

@@ -34,9 +34,9 @@ DEFAULT_SETTINGS: dict[str, dict] = {
     "require_comment_on_status_change": {"enabled": False},
     "sso": {"enforced": False},
     "notification_defaults": {
-        "status_changed": True,
-        "assignee_changed": True,
-        "comment_added": True,
+        "status_changed": {"enabled": True, "locked": False},
+        "assignee_changed": {"enabled": True, "locked": False},
+        "comment_added": {"enabled": True, "locked": False},
     },
 }
 
