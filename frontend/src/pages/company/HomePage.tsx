@@ -1,7 +1,9 @@
 import { Alert, Anchor, Badge, Button, Container, Group, Paper, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import TicketList from '../../components/TicketList'
 import { api } from '../../lib/api'
+import type { TicketRow } from '../../lib/tickets'
 import { useAuth } from '../../lib/authContext'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 
@@ -14,6 +16,9 @@ export default function HomePage() {
   const { me, logout } = useAuth()
   const spaces = useApiResource<Space[]>('/api/team-spaces/mine')
   const requests = useApiResource<SpaceRequest[]>('/api/team-space-requests/mine')
+  const waiting = useApiResource<TicketRow[]>('/api/tickets?view=waiting_on_me')
+  const assigned = useApiResource<TicketRow[]>('/api/tickets?view=assigned')
+  const requested = useApiResource<TicketRow[]>('/api/tickets?view=requested&state=all')
   const [name, setName] = useState('')
   const [acronym, setAcronym] = useState('')
   const [reason, setReason] = useState('')
@@ -36,6 +41,7 @@ export default function HomePage() {
       <Group justify="space-between" mb="lg">
         <Title order={2}>{me?.company.name}</Title>
         <Group>
+          <Button component={Link} to="/tickets/new">File a ticket</Button>
           {me?.role === 'company_admin' && <Button component={Link} to="/admin" variant="light">Admin console</Button>}
           <Button variant="default" onClick={logout}>Sign out</Button>
         </Group>
@@ -44,6 +50,24 @@ export default function HomePage() {
       {me?.company.subscription_status === 'past_due' && (
         <Alert color="orange" mb="md">Your company's payment is past due. Ask your company admin to update billing.</Alert>
       )}
+
+      {waiting.data && waiting.data.length > 0 && (
+        <Paper withBorder p="lg" mb="lg" bg="yellow.0">
+          <Title order={4} mb={4}>Waiting on me</Title>
+          <Text size="sm" c="dimmed" mb="sm">A team needs more information from you. Answer, then send the ticket back.</Text>
+          <TicketList tickets={waiting.data} empty="" show={{ team: true }} />
+        </Paper>
+      )}
+
+      <Paper withBorder p="lg" mb="lg">
+        <Title order={4} mb="sm">Assigned to me</Title>
+        <TicketList tickets={assigned.data} empty="Nothing assigned to you right now." show={{ team: true, requester: true }} />
+      </Paper>
+
+      <Paper withBorder p="lg" mb="lg">
+        <Title order={4} mb="sm">Requested by me</Title>
+        <TicketList tickets={requested.data} empty="You haven't filed any tickets yet." show={{ team: true, assignee: true }} />
+      </Paper>
 
       <Paper withBorder p="lg" mb="lg">
         <Title order={4} mb="sm">My team spaces</Title>
