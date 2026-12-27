@@ -8,6 +8,8 @@ import { useAuth } from '../../lib/authContext'
 import { fileSize, when, type TicketDetail, type TicketPageData, type TimelineComment, type TimelineEvent } from '../../lib/tickets'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 import { slaText } from '../team/types'
+import SlaBadge from '../../components/SlaBadge'
+import { duration, slaDetail } from '../../lib/sla'
 import { LinkPicker } from './NewTicketPage'
 
 /** One ticket. Everyone who can see it reads it; its assignee works it. People who can't
@@ -119,7 +121,11 @@ function Details({ ticket }: { ticket: TicketDetail }) {
           <Text size="sm">{ticket.requester.display_name}</Text>
           {ticket.requester_team && <Text size="xs" c="dimmed">for {ticket.requester_team.name}</Text>}
         </Row>
-        <Row label="SLA"><Text size="sm">{slaText({ sla_business_hours: ticket.sla.business_hours, sla_clock_start: ticket.sla.clock_start })}</Text></Row>
+        <Row label="SLA">
+          <SlaBadge sla={ticket.sla} />
+          {slaDetail(ticket.sla) && <Text size="xs" c="dimmed">{slaDetail(ticket.sla)}</Text>}
+          <Text size="xs" c="dimmed">{slaText({ sla_business_hours: ticket.sla.business_hours, sla_clock_start: ticket.sla.clock_start })}</Text>
+        </Row>
         <Row label="Filed"><Text size="sm">{when(ticket.created_at)}</Text></Row>
       </Stack>
     </Paper>
@@ -145,6 +151,10 @@ function eventText(e: TimelineEvent): string {
       if (!d.to) return `${who} put it in the basket`
       if (d.to_requester) return `${who} asked ${d.to_name} for more information`
       return d.to === e.actor?.id ? `${who} took it` : `${who} assigned it to ${d.to_name}`
+    case 'sla_at_risk':
+      return `SLA at risk: ${duration(Number(d.remaining_seconds ?? 0))} of business time left`
+    case 'sla_breached':
+      return 'SLA breached'
     default:
       return `${who}: ${e.kind}`
   }

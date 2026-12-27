@@ -15,6 +15,7 @@ const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
 const BillingPage = lazy(() => import('./pages/admin/BillingPage'))
 const BusinessHoursPage = lazy(() => import('./pages/admin/BusinessHoursPage'))
 const PoliciesPage = lazy(() => import('./pages/admin/PoliciesPage'))
+const ReportsPage = lazy(() => import('./pages/admin/ReportsPage'))
 const SpaceRequestsPage = lazy(() => import('./pages/admin/SpaceRequestsPage'))
 const SsoPage = lazy(() => import('./pages/admin/SsoPage'))
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
@@ -30,6 +31,7 @@ const MembersPage = lazy(() => import('./pages/team/MembersPage'))
 const StatusesPage = lazy(() => import('./pages/team/StatusesPage'))
 const TicketTypesPage = lazy(() => import('./pages/team/TicketTypesPage'))
 const TicketTypeEditPage = lazy(() => import('./pages/team/TicketTypeEditPage'))
+const TeamReportsPage = lazy(() => import('./pages/team/TeamReportsPage'))
 
 const fullPageLoader = <Center h="100vh"><Loader /></Center>
 
@@ -64,6 +66,7 @@ function CompanySite() {
           <Route path="sso" element={<SsoPage />} />
           <Route path="business-hours" element={<BusinessHoursPage />} />
           <Route path="policies" element={<PoliciesPage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="billing" element={<BillingPage />} />
         </Route>
         <Route path="/settings/notifications" element={<RequireActive><NotificationSettingsPage /></RequireActive>} />
@@ -76,6 +79,7 @@ function CompanySite() {
           <Route path="statuses" element={<StatusesPage />} />
           <Route path="ticket-types" element={<TicketTypesPage />} />
           <Route path="ticket-types/:typeId" element={<TicketTypeEditPage />} />
+          <Route path="reports" element={<TeamReportsPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
