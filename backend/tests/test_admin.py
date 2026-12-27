@@ -182,7 +182,7 @@ def test_policies_keep_completed_mandatory(admin_client):
             "status_policy_enforced": True,
             "statuses": ["New", "Doing", "Waiting", "Completed"],
             "require_comment_on_status_change": True,
-            "notification_defaults": {"comment_added": False},
+            "notification_defaults": {"comment_added": {"enabled": False, "locked": True}},
         },
     )
     assert resp.status_code == 200, resp.text
@@ -192,4 +192,5 @@ def test_policies_keep_completed_mandatory(admin_client):
     assert body["statuses"][-1]["is_protected"] is True
     assert body["status_policy_enforced"] is True
     assert body["require_comment_on_status_change"] is True
-    assert body["notification_defaults"]["comment_added"] is False
+    assert body["notification_defaults"]["comment_added"] == {"enabled": False, "locked": True}
+    assert body["notification_defaults"]["status_changed"] == {"enabled": True, "locked": False}

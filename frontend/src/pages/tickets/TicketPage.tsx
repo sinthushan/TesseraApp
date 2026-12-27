@@ -40,8 +40,9 @@ export default function TicketPage() {
           It belongs to {data.team.name}. Only its requester, the requester's team and {data.team.name} can see the details.
         </Alert>
       ) : (
-        // Re-mount the working panels after each change, so they start empty.
-        <TicketWorkspace key={`${data.updated_at}`} ticket={data} onChanged={setData} />
+        // Not re-mounted on change: each panel clears its own fields after it succeeds, so
+        // focus, scroll position and open menus survive the update.
+        <TicketWorkspace ticket={data} onChanged={setData} />
       )}
     </Container>
   )
@@ -189,7 +190,10 @@ function CommentBox({ onSend }: { onSend: (body: string, attachmentIds: string[]
   const send = async () => {
     setBusy(true)
     const uploaded = files.length ? await runAction(() => uploadFiles(files)) : []
-    if (uploaded) await onSend(body, uploaded.map((f) => f.id))
+    if (uploaded && await onSend(body, uploaded.map((f) => f.id))) {
+      setBody('')
+      setFiles([])
+    }
     setBusy(false)
   }
   return (
@@ -222,7 +226,12 @@ function AssignPanel({ ticket, onAssign }: { ticket: TicketDetail; onAssign: (id
         {canTake && !ticket.assignee && <Button variant="light" onClick={() => onAssign(me.id, '')}>Take it</Button>}
         <Select label="Assign to" placeholder="Choose" data={options} value={target} onChange={(v) => setTarget(v === null ? null : String(v))} />
         <Textarea label="Note (optional)" autosize minRows={1} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
-        <Button disabled={!target} onClick={() => target && onAssign(target === 'basket' ? null : target, comment)}>Assign</Button>
+        <Button disabled={!target} onClick={async () => {
+          if (target && await onAssign(target === 'basket' ? null : target, comment)) {
+            setTarget(null)
+            setComment('')
+          }
+        }}>Assign</Button>
       </Stack>
     </Paper>
   )
@@ -239,7 +248,12 @@ function StatusPanel({ ticket, onChange }: { ticket: TicketDetail; onChange: (st
           value={status} onChange={(v) => setStatus(v === null ? null : String(v))} />
         {status === 'Completed' && <Text size="xs" c="dimmed">Completed is final: the ticket can't change after this.</Text>}
         <Textarea label="Status comment" autosize minRows={1} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
-        <Button disabled={!status} onClick={() => status && onChange(status, comment)}>Change status</Button>
+        <Button disabled={!status} onClick={async () => {
+          if (status && await onChange(status, comment)) {
+            setStatus(null)
+            setComment('')
+          }
+        }}>Change status</Button>
       </Stack>
     </Paper>
   )
@@ -252,7 +266,7 @@ function SendBackPanel({ team, onSend }: { team: string; onSend: (comment: strin
       <Stack gap="xs">
         <Title order={6}>Send back</Title>
         <Textarea label="Note (optional)" autosize minRows={1} value={comment} onChange={(e) => setComment(e.currentTarget.value)} />
-        <Button onClick={() => onSend(comment)}>Send back to {team}</Button>
+        <Button onClick={async () => { if (await onSend(comment)) setComment('') }}>Send back to {team}</Button>
       </Stack>
     </Paper>
   )
@@ -282,6 +296,7 @@ function LinksPanel({ ticket, onAdd, onRemove }: { ticket: TicketDetail; onAdd: 
               exclude={[ticket.code, ...ticket.links.map((l) => l.code)]} />
             <Button variant="light" disabled={adding.length === 0} onClick={async () => {
               for (const code of adding) await onAdd(code)
+              setAdding([])
             }}>Add link</Button>
           </>
         )}

@@ -12,6 +12,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_company_admin
+from app.notifications.preferences import company_policy, put_company_policy
 from app.tenant.context import get_tenant_db
 from app.tenant.models import AuditLog, StatusDefinition, User
 from app.tenant.settings import COMPLETED, get_setting, normalize_status_names, put_setting
@@ -94,10 +95,15 @@ def put_business_hours(
 # ---------- policies ----------
 
 
+class NotificationRule(BaseModel):
+    enabled: bool = True  # on by default for anyone who hasn't chosen for themselves
+    locked: bool = False  # True = applies to everyone; personal choices are ignored
+
+
 class NotificationDefaults(BaseModel):
-    status_changed: bool = True
-    assignee_changed: bool = True
-    comment_added: bool = True
+    status_changed: NotificationRule = NotificationRule()
+    assignee_changed: NotificationRule = NotificationRule()
+    comment_added: NotificationRule = NotificationRule()
 
 
 class Policies(BaseModel):
@@ -124,9 +130,7 @@ def _policies(db: Session) -> dict:
         "require_comment_on_status_change": get_setting(
             db, "require_comment_on_status_change", {"enabled": False}
         )["enabled"],
-        "notification_defaults": get_setting(
-            db, "notification_defaults", NotificationDefaults().model_dump()
-        ),
+        "notification_defaults": company_policy(db),
     }
 
 
@@ -159,7 +163,7 @@ def put_policies(
     put_setting(
         db, "require_comment_on_status_change", {"enabled": body.require_comment_on_status_change}
     )
-    put_setting(db, "notification_defaults", body.notification_defaults.model_dump())
+    put_company_policy(db, body.notification_defaults.model_dump())
     db.add(AuditLog(actor_user_id=admin.id, action="settings.policies", details=body.model_dump()))
     db.commit()
     return _policies(db)

@@ -42,6 +42,7 @@ export default function HomePage() {
         <Title order={2}>{me?.company.name}</Title>
         <Group>
           <Button component={Link} to="/tickets/new">File a ticket</Button>
+          <Button component={Link} to="/settings/notifications" variant="subtle">Notifications</Button>
           {me?.role === 'company_admin' && <Button component={Link} to="/admin" variant="light">Admin console</Button>}
           <Button variant="default" onClick={logout}>Sign out</Button>
         </Group>

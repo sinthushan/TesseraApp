@@ -102,7 +102,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | 1 | Company onboarding | A company can sign up and get its own isolated tenant; the corporate admin connects SSO, sets business hours and company policies, and approves team spaces and users | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [infra](../../docs/infrastructure.md) |
 | 2 | Team self-service | A team admin can add and remove members (removed members' open tickets return to the team basket) and define ticket types with custom intake forms, SLAs and statuses, within company policy | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
-| 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | pending | — |
+| 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | pending | — |
 | 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | pending | — |
 | 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | pending | — |
@@ -138,6 +138,14 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **Attachments:** uploaded first and private to the uploader until a ticket or comment uses them; downloaded only by people who can see the ticket. Stored in S3 in Canada.
 - **History:** every change is an event on the ticket (including assignments to the requester, which pause the SLA). Milestone 5 calculates SLA from these events.
 
+## Decisions (Milestone 4 planning, 2026-12)
+- **Preferences:** each ticket email (status changes, assignment changes, new comments) has a company default that people can override for themselves. A company admin can lock an email on or off for everyone, which overrides personal choices. Changing an unlocked default affects everyone who hasn't chosen.
+- **Recipients:** exactly the ticket's requester and its current assignee (as they are once the change is saved), including when they made the change themselves. Deactivated people get nothing.
+- **Batching:** a person's changes to one ticket within about two minutes arrive as one email.
+- **Content:** emails include what changed, by whom, comment text and the new status, with a link to the ticket and to the person's email settings. Sent through SES in Canada.
+- **Not emailed:** filing a ticket and adding or removing links.
+- **Delivery:** emails are queued in the same transaction as the change and sent by a background worker, so a mail outage never blocks a ticket change; failed sends are retried for about five hours, then given up.
+
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
 - [x] ~~API in MVP?~~: resolved. Yes: get, create, update and assign, with filters.
@@ -149,7 +157,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [ ] **"Unlimited" vs. fair use:** unlimited monthly volume still needs a short-term throttle (calls per second or minute) so that one company can't slow the service for everyone else. What is the largest batch per call? Does a batch partly succeed, or fail as a whole?
 - [ ] **API assignment semantics:** can an automation assign tickets in any team space it can reach, or only in its own team?
 - [x] ~~Leaving the company vs. leaving a team~~: resolved. Either way, each assigned ticket returns to the basket of the team that owns it.
-- [x] **Departed requesters:** when a requester leaves, what happens to tickets they *created*? *Resolved (Milestone 3): their tickets stay open and visible to both teams; any assigned back to them return to the owning team's basket; they can't be assigned again. Who gets requester notifications instead is decided in Milestone 4.*
+- [x] **Departed requesters:** when a requester leaves, what happens to tickets they *created*? *Resolved (Milestone 3): their tickets stay open and visible to both teams; any assigned back to them return to the owning team's basket; they can't be assigned again. Who gets requester notifications instead is decided in Milestone 4.* *Milestone 4: nobody. A departed requester's emails simply stop; the owning team keeps working the ticket.*
 - [x] ~~Data residency (MVP)~~: resolved. All data is in Canada, each company's home region is recorded at sign-up, and data locations are published.
 - [ ] **Outside services in Canada:** can every outside service that handles ticket content (email delivery, file storage, SSO, error logging) keep that data in Canada? If one can't, choose a different provider or disclose the exception.
 - [ ] **Compliance demand:** at what point do buyers require certifications (for example SOC 2) or a review by a privacy advisor? Validate with your first buyers outside the pilot.
@@ -191,4 +199,4 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | Large vendors cut prices or ship "lite" editions | Medium | Medium | Compete on data control, flexibility and setup simplicity, not only price |
 
 ---
-*Status: Milestones 1–3 complete. Milestones 4–7 pending planning via /plan.*
+*Status: Milestones 1–4 complete. Milestones 5–7 pending planning via /plan.*
