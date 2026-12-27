@@ -21,6 +21,9 @@ const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
 const DataLocationsPage = lazy(() => import('./pages/public/DataLocationsPage'))
 const SignupPage = lazy(() => import('./pages/public/SignupPage'))
 const SignupSuccessPage = lazy(() => import('./pages/public/SignupSuccessPage'))
+const TeamSpaceLayout = lazy(() => import('./pages/team/TeamSpaceLayout'))
+const MembersPage = lazy(() => import('./pages/team/MembersPage'))
+const StatusesPage = lazy(() => import('./pages/team/StatusesPage'))
 
 const fullPageLoader = <Center h="100vh"><Loader /></Center>
 
@@ -56,6 +59,11 @@ function CompanySite() {
           <Route path="business-hours" element={<BusinessHoursPage />} />
           <Route path="policies" element={<PoliciesPage />} />
           <Route path="billing" element={<BillingPage />} />
+        </Route>
+        <Route path="/teams/:spaceId" element={<RequireActive><TeamSpaceLayout /></RequireActive>}>
+          <Route index element={<Navigate to="members" replace />} />
+          <Route path="members" element={<MembersPage />} />
+          <Route path="statuses" element={<StatusesPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
