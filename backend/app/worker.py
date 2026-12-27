@@ -1,9 +1,10 @@
 """Tessera's background worker: `python -m app.worker` (add `--once` for a single pass).
 
 Every TESSERA_WORKER_POLL_SECONDS it sends due ticket emails for every active company. It
-also runs scheduled jobs: deleting uploads never attached to a ticket (hourly) and
-re-syncing each company's Stripe seat count (daily). A job's row in public.scheduled_jobs is
-locked while it runs and records when it last ran, so running a second worker is harmless:
+also runs scheduled jobs: SLA warnings (every minute), deleting uploads never attached to a
+ticket (hourly) and re-syncing each company's Stripe seat count (daily). A job's row in
+public.scheduled_jobs is locked while it runs and records when it last ran, so running a
+second worker is harmless:
 the same email or job is never handled twice.
 """
 
@@ -23,6 +24,7 @@ from app.core.db import PublicSession, tenant_session
 from app.core.storage import get_storage
 from app.notifications.deliver import deliver_due
 from app.public.models import ScheduledJob, Tenant, TenantStatus
+from app.sla.alerts import check_slas
 from app.tenant.models import Attachment
 
 log = logging.getLogger("tessera.worker")
@@ -95,7 +97,20 @@ def reconcile_seats(now: datetime) -> int:
     return _each_tenant("Seat reconciliation", one)
 
 
+def sla_alerts(now: datetime) -> int:
+    """Warn owning teams about tickets that are at risk of breaching or have breached."""
+
+    def one(tenant: Tenant) -> int:
+        with tenant_session(tenant.schema_name) as db:
+            recorded = check_slas(db)
+            db.commit()
+            return recorded
+
+    return _each_tenant("SLA warnings", one)
+
+
 JOBS: tuple[tuple[str, timedelta, Callable[[datetime], int]], ...] = (
+    ("sla_alerts", timedelta(minutes=1), sla_alerts),
     ("cleanup_uploads", timedelta(hours=1), cleanup_uploads),
     ("reconcile_seats", timedelta(days=1), reconcile_seats),
 )

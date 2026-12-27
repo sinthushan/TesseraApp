@@ -37,6 +37,7 @@ DEFAULT_SETTINGS: dict[str, dict] = {
         "status_changed": {"enabled": True, "locked": False},
         "assignee_changed": {"enabled": True, "locked": False},
         "comment_added": {"enabled": True, "locked": False},
+        "sla_warnings": {"enabled": True, "locked": False},
     },
 }
 

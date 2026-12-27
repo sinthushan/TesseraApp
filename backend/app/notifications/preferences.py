@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.tenant.models import NotificationPref
 from app.tenant.settings import get_setting, put_setting
 
-EVENTS = ("status_changed", "assignee_changed", "comment_added")
+EVENTS = ("status_changed", "assignee_changed", "comment_added", "sla_warnings")
 SETTING = "notification_defaults"
 
 # What each email is, in the words the settings pages use.
@@ -21,6 +21,7 @@ LABELS = {
     "status_changed": "Status changes",
     "assignee_changed": "Assignment changes",
     "comment_added": "New comments",
+    "sla_warnings": "SLA warnings",
 }
 
 

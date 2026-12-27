@@ -104,6 +104,7 @@ class NotificationDefaults(BaseModel):
     status_changed: NotificationRule = NotificationRule()
     assignee_changed: NotificationRule = NotificationRule()
     comment_added: NotificationRule = NotificationRule()
+    sla_warnings: NotificationRule = NotificationRule()
 
 
 class Policies(BaseModel):

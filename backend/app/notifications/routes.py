@@ -18,6 +18,7 @@ class MyNotifications(BaseModel):
     status_changed: bool | None = None
     assignee_changed: bool | None = None
     comment_added: bool | None = None
+    sla_warnings: bool | None = None
 
 
 @router.get("/notifications")

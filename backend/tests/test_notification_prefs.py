@@ -27,9 +27,10 @@ def test_new_companies_have_every_email_on_and_unlocked(org):
         "status_changed": (True, False, "company"),
         "assignee_changed": (True, False, "company"),
         "comment_added": (True, False, "company"),
+        "sla_warnings": (True, False, "company"),
     }
     assert org.c.get("/api/admin/policies").json()["notification_defaults"] == {
-        "status_changed": ON, "assignee_changed": ON, "comment_added": ON,
+        "status_changed": ON, "assignee_changed": ON, "comment_added": ON, "sla_warnings": ON,
     }
 
 

@@ -61,15 +61,18 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, **data: Any) -> None:
-    """Add a history event, bump updated_at, mirror it into the company audit log, and
-    queue its emails (sent by the worker once the change has committed)."""
+def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, *,
+           touch: bool = True, **data: Any) -> None:
+    """Add a history event, bump updated_at (unless touch=False: SLA warnings aren't
+    updates), mirror it into the company audit log, and queue its emails (sent by the
+    worker once the change has committed)."""
     at = now()
     ticket_event = TicketEvent(ticket_id=ticket.id, actor_id=actor_id, kind=kind, data=data,
                                created_at=at)
     db.add(ticket_event)
     note_event(db, ticket, ticket_event)
-    ticket.updated_at = at
+    if touch:
+        ticket.updated_at = at
     audit(db, actor_id, f"ticket.{kind}", code=ticket.code, **data)
 
 
