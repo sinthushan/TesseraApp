@@ -10,6 +10,7 @@ from app.core.proxy import TrustedProxyMiddleware
 from app.notifications.routes import router as notifications_router
 from app.public.models import Tenant
 from app.public.signup import router as signup_router
+from app.reports.routes import router as reports_router
 from app.teams.routes import router as teams_router
 from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import User
@@ -28,6 +29,7 @@ for router in (
     teams_router,
     tickets_router,
     notifications_router,
+    reports_router,
 ):
     app.include_router(router)
 

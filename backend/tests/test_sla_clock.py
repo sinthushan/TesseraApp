@@ -178,3 +178,11 @@ def test_completed_tickets_are_met_or_missed_and_frozen_results_never_change():
     every_day_off = BusinessCalendar("America/Toronto", {})
     sla = measure(frozen, HISTORY, every_day_off, at(1, 20, 9) + timedelta(days=400))
     assert (sla.state, sla.elapsed_seconds, sla.remaining_seconds) == ("met", 11 * H, 5 * H)
+
+
+def test_working_days_between_count_working_dates_only():
+    assert CAL.working_days_between(at(1, MON, 15), at(1, WED, 9)) == 2
+    assert CAL.working_days_between(at(1, MON, 9), at(1, MON, 16)) == 0
+    assert CAL.working_days_between(at(1, FRI, 9), at(1, 11, 9)) == 1  # the weekend doesn't count
+    holiday = BusinessCalendar("America/Toronto", WEEKDAYS_9_TO_5, ["2027-01-05"])
+    assert holiday.working_days_between(at(1, MON, 9), at(1, WED, 9)) == 1

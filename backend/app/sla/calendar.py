@@ -69,6 +69,19 @@ class BusinessCalendar:
                     total += overlap
         return int(total)
 
+    def working_days_between(self, start: datetime, end: datetime) -> int:
+        """Working dates after start's date, up to and including end's date: a ticket filed on
+        Monday is 2 working days old on Wednesday."""
+        first = start.astimezone(self.tz).date()
+        last = end.astimezone(self.tz).date()
+        if last <= first:
+            return 0
+        days, day = 0, first + timedelta(days=1)
+        while day <= last:
+            days += bool(self.windows(day))
+            day += timedelta(days=1)
+        return days
+
     def add_business_seconds(self, start: datetime, seconds: float) -> datetime | None:
         """The moment `seconds` of working time after `start`, or None if the calendar has no
         working hours (or none within MAX_DAYS)."""
