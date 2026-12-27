@@ -1,4 +1,4 @@
-# Tessera infrastructure (Milestones 1–3)
+# Tessera infrastructure (Milestones 1–4)
 
 Everything that stores customer data runs in **AWS `ca-central-1` (Montréal)**. The public
 data-locations page (`/data-locations` on the public site) must stay in sync with this file.
@@ -9,6 +9,7 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 |---|---|---|
 | Database | RDS for PostgreSQL 16, Multi-AZ | One `public` schema plus one `t_<12 hex>` schema per company. Automated backups kept in-region. |
 | App | ECS Fargate (FastAPI under uvicorn), behind an ALB | Run `python -c "from app.core.migrations import migrate_all; migrate_all()"` as a one-off task before each deploy. |
+| Worker | ECS Fargate, a second service (1 task) from the same image | `python -m app.worker`: sends ticket emails (batched, retried), deletes uploads never attached to a ticket after a day (hourly), and re-syncs each company's Stripe seat count (daily). Same environment and task role as the app. Safe to run more than one: emails and jobs are claimed with row locks. Stops cleanly on SIGTERM. |
 | Frontend | S3 + CloudFront | Static Vite build. CloudFront serves `/api/*` from the ALB so cookies stay same-origin. |
 | Email | SES (SMTP interface) in ca-central-1 | `TESSERA_EMAIL_BACKEND=smtp`, SMTP credentials from Secrets Manager. Verify the sending domain with DKIM. |
 | Files | S3, SSE-KMS, private bucket (e.g. `tessera-files-ca`) | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
@@ -28,22 +29,24 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 | `TESSERA_KMS_KEY_ID` | `alias/tessera-secrets` (in ca-central-1). The task role needs `kms:GenerateDataKey` and `kms:Decrypt` on that key only, with the condition `kms:EncryptionContextKeys = tessera`. |
 | `TESSERA_STORAGE_BACKEND` | `s3` (`local`, the default, writes to `TESSERA_LOCAL_STORAGE_DIR` for dev, tests and CI). |
 | `TESSERA_S3_BUCKET` | The attachments bucket in ca-central-1. The task role needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on that bucket only, and `kms:GenerateDataKey` / `kms:Decrypt` on the key for S3's use. |
+| `TESSERA_NOTIFY_BATCH_SECONDS` | `120` (default). A person's changes to one ticket within this window arrive as one email. |
+| `TESSERA_WORKER_POLL_SECONDS` | `15` (default). How often the worker looks for due emails and jobs. |
 | `TESSERA_TRUSTED_PROXIES` | The ALB's subnet CIDRs, comma-separated (e.g. `10.0.0.0/20,10.0.16.0/20`). Only these may set the client IP through `X-Forwarded-For`; per-IP rate limits depend on it. |
 
 ## Before launch (known gaps)
 
 - **Stripe is outside Canada.** It holds billing details only (company name, admin email,
   card) and never ticket content. This is disclosed on the data-locations page.
-- **Seat reconciliation.** Seat counts sync to Stripe on approve and deactivate, and any
-  subscription event repairs drift, but there is no nightly check yet. Add one when a
-  scheduler exists (Milestone 4).
 - **Virus scanning of attachments.** Uploads are stored as sent. Add scanning (for example
   GuardDuty Malware Protection for S3, which runs in ca-central-1) before external pilots,
   and hold files as pending until a scan is clean.
 - **Upload size at the edge.** The API rejects files over 25 MB after receiving them; also cap
   request bodies at the ALB/CloudFront so oversized uploads stop earlier.
-- **Unused uploads.** Files uploaded but never attached to a ticket stay pending. Delete them
-  after a day with a scheduled job (Milestone 4's scheduler).
+- **Worker health.** The worker logs every failure but nothing alerts on them yet. Add a
+  CloudWatch alarm on its error logs and on `notification_queue` rows marked failed.
+- **One-click unsubscribe.** Ticket emails link to the recipient's settings page but don't
+  send `List-Unsubscribe` headers. They're transactional, so the bulk-sender rules don't
+  require them; add them if a mailbox provider starts filtering.
 - **Legal pages.** Stripe's hosted pages (failed-payment and expiring-card emails) link to a
   privacy policy and terms of service set in the Stripe Dashboard. Publish both first.
 
@@ -62,11 +65,19 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
   codes are only emailed to people who may use them. Company admins reach the emergency
   code path with the "SSO isn't working?" link on the login page.
 
+## Done in Milestone 4
+
+- **Seat reconciliation.** The worker re-syncs every company's seat count daily, repairing any
+  drift a missed sync left behind.
+- **Unused uploads.** The worker deletes uploads that never joined a ticket after a day
+  (database row first, then the bytes).
+
 ## Local development
 
 ```bash
 docker compose up -d                      # Postgres 16, Mailpit (:8025), mock OIDC (:8080)
 cd backend && .venv/bin/uvicorn app.main:app --reload
+cd backend && .venv/bin/python -m app.worker   # ticket emails (to Mailpit) and scheduled jobs
 cd frontend && npm run dev                # http://tessera.localhost:5173 (public site)
                                           # http://<slug>.tessera.localhost:5173 (a company)
 stripe listen --forward-to localhost:8000/api/billing/webhook
