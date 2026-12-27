@@ -44,6 +44,13 @@ class Settings(BaseSettings):
     # Required in production; empty locally (a key derived from secret_key is used).
     kms_key_id: str = ""
 
+    # Where ticket attachments are stored. "local" (dev, tests, CI) writes under
+    # local_storage_dir; "s3" (required in production) uses a private bucket in home_region,
+    # encrypted with kms_key_id.
+    storage_backend: str = "local"
+    local_storage_dir: str = "var/uploads"
+    s3_bucket: str = ""
+
     # Customer Portal configuration with subscription updates disabled (seats are Tessera's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""
@@ -57,6 +64,10 @@ class Settings(BaseSettings):
                 raise ValueError("TESSERA_SECURE_COOKIES must be true in production")
             if not self.kms_key_id:
                 raise ValueError("TESSERA_KMS_KEY_ID must be set in production")
+            if self.storage_backend != "s3" or not self.s3_bucket:
+                raise ValueError(
+                    "TESSERA_STORAGE_BACKEND=s3 and TESSERA_S3_BUCKET must be set in production"
+                )
         return self
 
     def company_url(self, slug: str, path: str = "") -> str:

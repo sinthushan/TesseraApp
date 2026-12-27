@@ -101,7 +101,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 |---|---|---|---|---|
 | 1 | Company onboarding | A company can sign up and get its own isolated tenant; the corporate admin connects SSO, sets business hours and company policies, and approves team spaces and users | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [infra](../../docs/infrastructure.md) |
 | 2 | Team self-service | A team admin can add and remove members (removed members' open tickets return to the team basket) and define ticket types with custom intake forms, SLAs and statuses, within company policy | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
-| 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | pending | — |
+| 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | pending | — |
 | 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | pending | — |
 | 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | pending | — |
@@ -127,6 +127,17 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **Visibility:** everyone in the company can see a team's active ticket types (to file against them); only the team sees its members, statuses and archived types.
 - **For Milestone 3:** removing someone from a team (or deactivating them) goes through one function, which is where their open tickets will return to the team basket.
 
+## Decisions (Milestone 3 planning, 2026-12)
+- **Requester's team:** chosen when filing. Someone in several teams picks which team they're filing for (pre-selected when there's only one); that team sees the ticket, and the choice doesn't change later. Someone in no team: only they and the owning team see it.
+- **Assigning:** anyone in the owning team can take a ticket from the basket or give it to a teammate; after that only the current assignee passes it on (to a teammate, back to the requester, or to the basket). The owning team's admins can always reassign.
+- **Asking the requester:** a requester holding their ticket can comment, add links and **send it back** (to whoever asked them, or the basket if that person has left the team). They can't change its status.
+- **Codes:** the owning team's acronym and a per-team number, `OPS-0001`; after 9999 the number keeps growing (`OPS-10000`).
+- **Snapshot at filing:** a ticket keeps the form version and the SLA settings it was filed with, whatever happens to the type later.
+- **Statuses on tickets:** renaming a team status renames it on that team's tickets; a status open tickets are in can't be removed.
+- **Company admins** see tickets by the same rules as everyone else (no blanket access to content).
+- **Attachments:** uploaded first and private to the uploader until a ticket or comment uses them; downloaded only by people who can see the ticket. Stored in S3 in Canada.
+- **History:** every change is an event on the ticket (including assignments to the requester, which pause the SLA). Milestone 5 calculates SLA from these events.
+
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
 - [x] ~~API in MVP?~~: resolved. Yes: get, create, update and assign, with filters.
@@ -138,7 +149,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [ ] **"Unlimited" vs. fair use:** unlimited monthly volume still needs a short-term throttle (calls per second or minute) so that one company can't slow the service for everyone else. What is the largest batch per call? Does a batch partly succeed, or fail as a whole?
 - [ ] **API assignment semantics:** can an automation assign tickets in any team space it can reach, or only in its own team?
 - [x] ~~Leaving the company vs. leaving a team~~: resolved. Either way, each assigned ticket returns to the basket of the team that owns it.
-- [ ] **Departed requesters:** when a requester leaves, what happens to tickets they *created*? Who receives the requester notifications, and who can be assigned when more information is needed? If a ticket was assigned back to the requester and the requester leaves, it presumably returns to the owning team's basket. Confirm.
+- [x] **Departed requesters:** when a requester leaves, what happens to tickets they *created*? *Resolved (Milestone 3): their tickets stay open and visible to both teams; any assigned back to them return to the owning team's basket; they can't be assigned again. Who gets requester notifications instead is decided in Milestone 4.*
 - [x] ~~Data residency (MVP)~~: resolved. All data is in Canada, each company's home region is recorded at sign-up, and data locations are published.
 - [ ] **Outside services in Canada:** can every outside service that handles ticket content (email delivery, file storage, SSO, error logging) keep that data in Canada? If one can't, choose a different provider or disclose the exception.
 - [ ] **Compliance demand:** at what point do buyers require certifications (for example SOC 2) or a review by a privacy advisor? Validate with your first buyers outside the pilot.
@@ -152,13 +163,13 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [x] ~~"Relates to" rules~~: resolved. The requester (while creating) and the assignee can add links, only to tickets owned by the same team; links show on both tickets, including `Completed` ones.
 - [x] ~~Linking to tickets the requester can't see~~: resolved. The requester can link to any ticket owned by the team, choosing from a searchable list that shows code and title.
 - [x] ~~Removing links~~: resolved. Only the current assignee can remove a link.
-- [ ] **Opening a linked ticket you can't see:** when someone clicks a linked ticket they otherwise can't see, do they see only its code and title, or can they open the whole ticket?
+- [x] **Opening a linked ticket you can't see:** when someone clicks a linked ticket they otherwise can't see, do they see only its code and title, or can they open the whole ticket? *Code, title and status only (Milestone 3).*
 - [x] ~~Removing a link from a `Completed` ticket~~: resolved. The open ticket's assignee removes it, and it disappears from both tickets.
 - [x] ~~Titles visible across teams for sensitive topics~~: resolved. Sensitive topics are out of scope (see Users and Out of scope). All of a team's ticket codes and titles can be found in the link dropdown.
 - [x] ~~SLA while assigned to the requester~~: resolved. The clock pauses only while the ticket is assigned back to the requester.
 - [x] ~~Commenting while not assigned~~: resolved. Only the assignee can comment.
 - [x] ~~SLA start "when first assigned" and the requester~~: resolved. The clock starts only when the ticket is first assigned to a member of the owning team.
-- [x] ~~Team acronyms~~: mostly resolved in Milestone 1 planning. The requester proposes 2–5 uppercase letters, the corporate admin can edit them when approving, and the acronym can't change afterwards. It's unique within the company. **Still open:** what happens after ticket number 9999 (proposal: keep counting, `OPS-10000`; decide in Milestone 3).
+- [x] ~~Team acronyms~~: mostly resolved in Milestone 1 planning. The requester proposes 2–5 uppercase letters, the corporate admin can edit them when approving, and the acronym can't change afterwards. It's unique within the company. After ticket number 9999 the number keeps counting (`OPS-10000`), decided in Milestone 3.
 - [x] ~~Business hours scope~~: resolved for the MVP. There is one company-wide calendar (time zone, weekly hours, holidays). Per-team or per-region calendars can come after the pilot if needed.
 - [x] ~~Visibility~~: resolved. The requester, the requester's team and the owning team can see the ticket. Only the assignee can change it.
 - [ ] **Reporting depth:** which reports are required for the MVP, and who can see them (team admin, corporate admin, members)?
@@ -180,4 +191,4 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | Large vendors cut prices or ship "lite" editions | Medium | Medium | Compete on data control, flexibility and setup simplicity, not only price |
 
 ---
-*Status: Milestones 1–2 complete. Milestones 3–7 pending planning via /plan.*
+*Status: Milestones 1–3 complete. Milestones 4–7 pending planning via /plan.*

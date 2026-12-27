@@ -6,7 +6,10 @@ Nothing in this file imports `app` at module level for the same reason.
 """
 
 import os
+import tempfile
 import uuid
+from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 from testcontainers.community.postgres import PostgresContainer
@@ -26,6 +29,8 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ["TESSERA_STRIPE_SECRET_KEY"] = "sk_test_fake"
     os.environ["TESSERA_STRIPE_WEBHOOK_SECRET"] = "whsec_test_fake"
     os.environ["TESSERA_STRIPE_PRICE_ID"] = "price_test_per_user"
+    os.environ["TESSERA_STORAGE_BACKEND"] = "local"
+    os.environ["TESSERA_LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="tessera-uploads-")
 
     from app.core.migrations import migrate_public
 
@@ -134,6 +139,14 @@ class CompanyClient:
         other.login_with_code(email)
         return other
 
+    @contextmanager
+    def db(self):
+        """A transaction in this company's schema, for arranging state directly."""
+        from app.core.db import tenant_session
+
+        with tenant_session(self.tenant.schema_name) as db, db.begin():
+            yield db
+
     def make_team(self, name: str, acronym: str, team_admin_email: str) -> str:
         """An approved team space whose team admin is the given person; returns its id."""
         from sqlalchemy import select
@@ -165,6 +178,51 @@ def admin_client(company_client):
     client = company_client("Acme")
     client.login_with_code(client.admin_email)
     return client
+
+
+ACCESS_FORM = [
+    {"key": "system", "label": "System", "type": "dropdown", "required": True,
+     "options": ["VPN", "Email", "Payroll"]},
+    {"key": "start", "label": "Start date", "type": "date"},
+    {"key": "approval", "label": "Manager approval", "type": "file", "max_files": 2,
+     "max_size_mb": 1},
+]
+
+
+@pytest.fixture
+def org(admin_client):
+    """A company for ticket tests. Operations (OPS): Tess (team admin) and Max. Finance
+    (FIN): Rita (team admin) and Fay. Nina is in no team. Operations takes "Access request"
+    tickets (16 business hours from first assignment). `org.as_("rita")` is Rita's browser."""
+    c = admin_client
+    names = {"tess": "Tess", "max": "Max", "rita": "Rita", "fay": "Fay", "nina": "Nina"}
+    ids = {key: c.add_user(f"{key}@acme.example", name) for key, name in names.items()}
+    ops = c.make_team("Operations", "OPS", "tess@acme.example")
+    fin = c.make_team("Finance", "FIN", "rita@acme.example")
+    browsers: dict[str, CompanyClient] = {}
+
+    def as_(key: str) -> CompanyClient:
+        if key not in browsers:
+            browsers[key] = c.as_user(f"{key}@acme.example")
+        return browsers[key]
+
+    as_("tess").post(f"/api/teams/{ops}/members", json={"user_id": ids["max"]})
+    as_("rita").post(f"/api/teams/{fin}/members", json={"user_id": ids["fay"]})
+    access_type = as_("tess").post(f"/api/teams/{ops}/ticket-types", json={
+        "name": "Access request", "sla_business_hours": 16,
+        "sla_clock_start": "first_assigned", "fields": ACCESS_FORM,
+    }).json()["id"]
+
+    def file(key: str = "rita", **body) -> dict:
+        """File an Access request as `key`; returns the ticket (asserts it was created)."""
+        payload = {"ticket_type_id": access_type, "title": "VPN for new starter",
+                   "answers": {"system": "VPN"}, **body}
+        resp = as_(key).post("/api/tickets", json=payload)
+        assert resp.status_code == 201, resp.text
+        return resp.json()
+
+    return SimpleNamespace(c=c, ids=ids, ops=ops, fin=fin, access_type=access_type,
+                           as_=as_, file=file)
 
 
 class FakeIdP:

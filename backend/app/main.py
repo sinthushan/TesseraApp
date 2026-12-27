@@ -13,6 +13,7 @@ from app.teams.routes import router as teams_router
 from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import User
 from app.tenant.routes import router as member_router
+from app.tickets.routes import router as tickets_router
 
 app = FastAPI(title="Tessera")
 app.add_middleware(TrustedProxyMiddleware)
@@ -24,6 +25,7 @@ for router in (
     admin_settings_router,
     member_router,
     teams_router,
+    tickets_router,
 ):
     app.include_router(router)
 

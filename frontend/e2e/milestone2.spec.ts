@@ -53,6 +53,7 @@ test('a team admin sets up their team space; a member sees it read-only', async 
     await tess.getByRole('link', { name: 'Operations' }).click()
     await expect(tess.getByRole('heading', { name: 'Operations' })).toBeVisible()
     await expect(tess.getByText('You can manage this team')).toBeVisible()
+    await tess.getByRole('tab', { name: 'Members' }).click() // team spaces open on Tickets
 
     await tess.getByRole('combobox', { name: 'Person' }).fill('Max')
     await tess.getByRole('option', { name: `Max (${maxEmail})` }).click()
@@ -131,6 +132,7 @@ test('a team admin sets up their team space; a member sees it read-only', async 
     await max.getByRole('link', { name: 'Operations' }).click()
     await expect(max.getByRole('heading', { name: 'Operations' })).toBeVisible()
     await expect(max.getByText('You can manage this team')).toHaveCount(0)
+    await max.getByRole('tab', { name: 'Members' }).click()
     await expect(max.getByRole('row').filter({ hasText: tessEmail })).toContainText('Team admin')
     await expect(max.getByText('Add a member')).toHaveCount(0)
     await expect(max.getByRole('button', { name: 'Remove' })).toHaveCount(0)

@@ -20,16 +20,28 @@ export function setCsrfToken(token: string): void {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** Per-field messages, when the server checked a form: {field key: message}. */
+  fields: Record<string, string>
+  constructor(status: number, message: string, fields: Record<string, string> = {}) {
     super(message)
     this.status = status
+    this.fields = fields
   }
+}
+
+function fieldsFrom(body: unknown): Record<string, string> {
+  const detail = (body as { detail?: { errors?: unknown } } | null)?.detail
+  return detail && typeof detail === 'object' && 'errors' in detail && detail.errors && typeof detail.errors === 'object'
+    ? (detail.errors as Record<string, string>)
+    : {}
 }
 
 function messageFrom(body: unknown, fallback: string): string {
   if (body && typeof body === 'object' && 'detail' in body) {
     const detail = (body as { detail: unknown }).detail
     if (typeof detail === 'string') return detail
+    // Form checks: {message, errors: {field: message}}
+    if (detail && typeof detail === 'object' && 'message' in detail) return String((detail as { message: unknown }).message)
     // FastAPI validation errors: [{msg: "..."}]
     if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg).replace(/^Value error, /, '')
   }
@@ -50,6 +62,30 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   })
   const text = await resp.text()
   const body = text ? JSON.parse(text) : null
-  if (!resp.ok) throw new ApiError(resp.status, messageFrom(body, `Request failed (${resp.status})`))
+  if (!resp.ok) throw new ApiError(resp.status, messageFrom(body, `Request failed (${resp.status})`), fieldsFrom(body))
   return body as T
+}
+
+export interface UploadedFile {
+  id: string
+  filename: string
+  size: number
+  content_type: string
+}
+
+/** Upload files for a form answer or a comment; returns their ids (private to you until
+ *  a ticket uses them). */
+export async function uploadFiles(files: File[]): Promise<UploadedFile[]> {
+  const form = new FormData()
+  for (const file of files) form.append('files', file)
+  const resp = await fetch('/api/attachments', {
+    method: 'POST',
+    headers: csrfToken ? { 'x-csrf-token': csrfToken } : {},
+    credentials: 'same-origin',
+    body: form,
+  })
+  const text = await resp.text()
+  const body = text ? JSON.parse(text) : null
+  if (!resp.ok) throw new ApiError(resp.status, messageFrom(body, `Upload failed (${resp.status})`))
+  return body as UploadedFile[]
 }

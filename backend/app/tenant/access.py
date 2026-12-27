@@ -89,8 +89,9 @@ def reject_access(db: Session, request_id: uuid.UUID, admin: User) -> User:
 
 def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
     """Remove someone from the company, and from every team they were in (each removal goes
-    through remove_from_team, which also returns their open tickets to that team's basket
-    once tickets exist)."""
+    through remove_from_team, which returns their open tickets to that team's basket).
+    Tickets assigned back to them as a requester go to the owning team's basket too; the
+    tickets they requested stay open and visible to both teams."""
     user = db.get(User, user_id)
     if user is None:
         raise NotFound("User not found")
@@ -107,6 +108,9 @@ def deactivate_user(db: Session, user_id: uuid.UUID, admin: User) -> User:
     user.status = UserStatus.DEACTIVATED
     end_all_sessions_for(db, user.id)
     remove_from_all_teams(db, user.id, admin)
+    from app.tickets.service import return_to_basket
+
+    return_to_basket(db, user.id, admin, reason="left_company")
     audit(db, admin.id, "user.deactivated", user_id=str(user.id), email=user.email)
     return user
 

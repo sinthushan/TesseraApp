@@ -80,3 +80,36 @@ def test_team_space_ids_from_another_company_are_not_found(admin_client, company
     assert bravo.post(f"/api/teams/{space}/ticket-types",
                       json={"name": "x", "fields": []}).status_code == 404
     assert "tess@alpha.example" not in {u["email"] for u in bravo.get("/api/users/search").json()}
+
+
+def test_tickets_and_files_from_another_company_are_not_found(org, company_client):
+    """Alpha has OPS-0001 with a file. Bravo has its own OPS team and OPS-0001. On Bravo's
+    subdomain, Alpha's ids are never found and the same code means Bravo's own ticket."""
+    [file_id] = [a["id"] for a in org.as_("rita").post(
+        "/api/attachments", files=[("files", ("a.pdf", b"alpha secret", "application/pdf"))]
+    ).json()]
+    alpha = org.file("rita", answers={"system": "VPN", "approval": [file_id]})
+
+    bravo = company_client("Bravo")
+    bravo.login_with_code(bravo.admin_email)
+    bravo_ops = bravo.make_team("Operations", "OPS", bravo.admin_email)
+    bravo_type = bravo.post(f"/api/teams/{bravo_ops}/ticket-types",
+                            json={"name": "Help", "fields": []}).json()["id"]
+    mine = bravo.post("/api/tickets", json={"ticket_type_id": bravo_type, "title": "Bravo's own",
+                                            "answers": {}}).json()
+
+    assert mine["code"] == "OPS-0001"  # numbering is per company
+    same_code = bravo.get("/api/tickets/OPS-0001").json()
+    assert same_code["title"] == "Bravo's own" and same_code["code"] == alpha["code"]
+    for url in (f"/api/attachments/{file_id}", f"/api/teams/{org.ops}/tickets/search",
+                "/api/tickets/OPS-0002"):
+        assert bravo.get(url).status_code == 404, url
+    assert bravo.get("/api/tickets", params={"view": "team", "team_id": org.ops}).status_code == 404
+    assert bravo.post("/api/tickets", json={"ticket_type_id": org.access_type, "title": "x",
+                                            "answers": {"system": "VPN"}}).status_code == 404
+    claimed = bravo.post("/api/tickets", json={"ticket_type_id": bravo_type, "title": "x",
+                                               "answers": {}, "links": ["OPS-0002"]})
+    assert claimed.status_code == 404
+    assert [t["name"] for t in bravo.get("/api/team-directory").json()] == ["Operations"]
+    assert [t["title"] for t in bravo.get("/api/tickets", params={"view": "requested"}).json()
+            ] == ["Bravo's own"]
