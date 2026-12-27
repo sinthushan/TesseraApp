@@ -1,13 +1,14 @@
 import { ActionIcon, Badge, Button, Checkbox, Group, Paper, Stack, Switch, Text, TextInput, Title } from '@mantine/core'
 import { useState } from 'react'
 import { api } from '../../lib/api'
+import { EMAILS, type EmailKind } from '../../lib/notifications'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 
 interface Policies {
   status_policy_enforced: boolean
   statuses: { name: string; is_done: boolean; is_protected: boolean }[]
   require_comment_on_status_change: boolean
-  notification_defaults: { status_changed: boolean; assignee_changed: boolean; comment_added: boolean }
+  notification_defaults: Record<EmailKind, { enabled: boolean; locked: boolean }>
 }
 
 const COMPLETED = 'Completed'
@@ -47,6 +48,8 @@ function PoliciesForm({ initial, onSaved }: { initial: Policies; onSaved: (p: Po
   }
 
   const nd = form.notification_defaults
+  const setRule = (kind: EmailKind, change: Partial<{ enabled: boolean; locked: boolean }>) =>
+    setForm({ ...form, notification_defaults: { ...nd, [kind]: { ...nd[kind], ...change } } })
   return (
     <Stack maw={640}>
       <Title order={3}>Policies</Title>
@@ -101,12 +104,27 @@ function PoliciesForm({ initial, onSaved }: { initial: Policies; onSaved: (p: Po
       </Paper>
 
       <Paper withBorder p="md">
-        <Text fw={500} mb="xs">Default email notifications</Text>
-        <Text size="sm" c="dimmed" mb="sm">People can change these for themselves.</Text>
-        <Stack gap="xs">
-          <Checkbox label="Status changed" checked={nd.status_changed} onChange={(e) => setForm({ ...form, notification_defaults: { ...nd, status_changed: e.currentTarget.checked } })} />
-          <Checkbox label="Assignee changed" checked={nd.assignee_changed} onChange={(e) => setForm({ ...form, notification_defaults: { ...nd, assignee_changed: e.currentTarget.checked } })} />
-          <Checkbox label="Comment added" checked={nd.comment_added} onChange={(e) => setForm({ ...form, notification_defaults: { ...nd, comment_added: e.currentTarget.checked } })} />
+        <Text fw={500} mb="xs">Ticket emails</Text>
+        <Text size="sm" c="dimmed" mb="sm">
+          A ticket's requester and its assignee get these emails. Changes made within a couple of minutes arrive as one email.
+          "On by default" applies to everyone who hasn't chosen for themselves. "Lock for everyone" applies your choice to
+          everyone and hides their own setting.
+        </Text>
+        <Stack gap="sm">
+          {EMAILS.map(({ kind, label, description }) => (
+            <Group key={kind} justify="space-between" wrap="nowrap" align="flex-start">
+              <div>
+                <Text size="sm" fw={500}>{label}</Text>
+                <Text size="xs" c="dimmed">{description}</Text>
+              </div>
+              <Group gap="lg" wrap="nowrap">
+                <Switch label="On by default" aria-label={`${label}: on by default`} checked={nd[kind].enabled}
+                  onChange={(e) => setRule(kind, { enabled: e.currentTarget.checked })} />
+                <Checkbox label="Lock for everyone" aria-label={`${label}: lock for everyone`} checked={nd[kind].locked}
+                  onChange={(e) => setRule(kind, { locked: e.currentTarget.checked })} />
+              </Group>
+            </Group>
+          ))}
         </Stack>
       </Paper>
 
