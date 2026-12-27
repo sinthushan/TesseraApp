@@ -23,6 +23,8 @@ const SignupPage = lazy(() => import('./pages/public/SignupPage'))
 const SignupSuccessPage = lazy(() => import('./pages/public/SignupSuccessPage'))
 const TeamSpaceLayout = lazy(() => import('./pages/team/TeamSpaceLayout'))
 const NewTicketPage = lazy(() => import('./pages/tickets/NewTicketPage'))
+const TicketPage = lazy(() => import('./pages/tickets/TicketPage'))
+const TeamTicketsPage = lazy(() => import('./pages/team/TeamTicketsPage'))
 const MembersPage = lazy(() => import('./pages/team/MembersPage'))
 const StatusesPage = lazy(() => import('./pages/team/StatusesPage'))
 const TicketTypesPage = lazy(() => import('./pages/team/TicketTypesPage'))
@@ -64,8 +66,10 @@ function CompanySite() {
           <Route path="billing" element={<BillingPage />} />
         </Route>
         <Route path="/tickets/new" element={<RequireActive><NewTicketPage /></RequireActive>} />
+        <Route path="/tickets/:code" element={<RequireActive><TicketPage /></RequireActive>} />
         <Route path="/teams/:spaceId" element={<RequireActive><TeamSpaceLayout /></RequireActive>}>
-          <Route index element={<Navigate to="members" replace />} />
+          <Route index element={<Navigate to="tickets" replace />} />
+          <Route path="tickets" element={<TeamTicketsPage />} />
           <Route path="members" element={<MembersPage />} />
           <Route path="statuses" element={<StatusesPage />} />
           <Route path="ticket-types" element={<TicketTypesPage />} />

@@ -4,6 +4,7 @@ import { useApiResource } from '../../lib/useApiAction'
 import type { Team, TeamOutlet } from './types'
 
 const TABS = [
+  { value: 'tickets', label: 'Tickets' },
   { value: 'members', label: 'Members' },
   { value: 'ticket-types', label: 'Ticket types' },
   { value: 'statuses', label: 'Statuses' },
@@ -16,7 +17,7 @@ export default function TeamSpaceLayout() {
   const { data: team, error } = useApiResource<Team>(`/api/teams/${spaceId}`)
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const current = TABS.find((t) => pathname.includes(`/${t.value}`))?.value ?? 'members'
+  const current = TABS.find((t) => pathname.includes(`/${t.value}`))?.value ?? 'tickets'
 
   if (error) {
     return (
