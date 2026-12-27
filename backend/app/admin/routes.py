@@ -72,6 +72,7 @@ def put_sso(
     body: SsoConfigIn,
     admin: User = Depends(require_company_admin),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> dict[str, str]:
     """Saving new settings un-verifies SSO and turns enforcement off until the admin
     completes a fresh test sign-in, so a typo can't lock everyone out."""
@@ -83,13 +84,13 @@ def put_sso(
             id=1,
             issuer=body.issuer,
             client_id=body.client_id,
-            client_secret_encrypted=encrypt(body.client_secret),
+            client_secret_encrypted=encrypt(body.client_secret, context=str(tenant.id)),
         )
         db.add(cfg)
     else:
         cfg.issuer, cfg.client_id = body.issuer, body.client_id
         if body.client_secret:
-            cfg.client_secret_encrypted = encrypt(body.client_secret)
+            cfg.client_secret_encrypted = encrypt(body.client_secret, context=str(tenant.id))
     cfg.verified_at = None
     setting = db.get(CompanySetting, "sso")
     if setting is not None:

@@ -11,7 +11,8 @@ interface StartResult {
   sso_available?: boolean
 }
 
-/** Enter your email; the server decides whether you use SSO or an emailed code. */
+/** Enter your email; the company's setup decides SSO or an emailed code. Company admins can
+ * ask for a code when SSO is broken (the server sends it only to active admins). */
 export default function LoginPage() {
   const { me, refresh } = useAuth()
   const navigate = useNavigate()
@@ -23,9 +24,11 @@ export default function LoginPage() {
 
   if (me) return <Navigate to="/" replace />
 
-  const start = async () => {
+  const start = async (emergency = false) => {
     setBusy(true)
-    const result = await runAction(() => api<StartResult>('/api/auth/login/start', { method: 'POST', body: { email } }))
+    const result = await runAction(() =>
+      api<StartResult>('/api/auth/login/start', { method: 'POST', body: { email, emergency } }),
+    )
     setBusy(false)
     if (!result) return
     if (result.method === 'sso') {
@@ -54,11 +57,16 @@ export default function LoginPage() {
           {stage === 'email' ? (
             <>
               <TextInput label="Work email" type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
-              <Button loading={busy} disabled={!email} onClick={start}>Continue</Button>
+              <Button loading={busy} disabled={!email} onClick={() => start()}>Continue</Button>
+              <Anchor size="sm" component="button" disabled={!email || busy} onClick={() => start(true)}>
+                Company admin and SSO isn&apos;t working? Email me a code
+              </Anchor>
             </>
           ) : (
             <>
-              <Text size="sm">Enter the code we emailed to {email}</Text>
+              <Text size="sm">
+                If {email} can sign in with a code, we&apos;ve emailed one. It expires in 10 minutes.
+              </Text>
               <PinInput length={6} type="number" value={code} onChange={setCode} oneTimeCode />
               <Button loading={busy} disabled={code.length !== 6} onClick={verify}>Sign in</Button>
               {ssoAvailable && <Anchor size="sm" href="/api/auth/oidc/login">Sign in with SSO instead</Anchor>}

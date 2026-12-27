@@ -78,8 +78,11 @@ class CompanyClient:
         with tenant_session(self.tenant.schema_name) as db:
             return db.scalars(select(User.email).where(User.role == UserRole.COMPANY_ADMIN)).first()
 
-    def login_with_code(self, email: str) -> dict:
-        start = self.http.post("/api/auth/login/start", json={"email": email})
+    def login_with_code(self, email: str, *, emergency: bool = False) -> dict:
+        self.outbox.clear()
+        start = self.http.post(
+            "/api/auth/login/start", json={"email": email, "emergency": emergency}
+        )
         assert start.status_code == 200, start.text
         assert start.json()["method"] == "code"
         verify = self.http.post(

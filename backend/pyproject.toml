@@ -16,6 +16,7 @@ dependencies = [
     "joserfc>=1.0",
     "cryptography>=43",
     "httpx>=0.28",
+    "boto3>=1.35",  # AWS KMS (SSO secrets); SES later
 ]
 
 [project.optional-dependencies]

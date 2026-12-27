@@ -3,6 +3,7 @@ import hmac
 import json
 import time
 import uuid
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -128,19 +129,23 @@ def test_bad_signature_is_rejected(client):
 def test_checkout_session_uses_stable_idempotency_key_and_flexible_billing(monkeypatch):
     calls: list[dict] = []
     monkeypatch.setattr(
-        "stripe.checkout.Session.create", lambda **kw: calls.append(kw) or {"url": "https://c"}
+        "stripe.checkout.Session.create",
+        lambda **kw: calls.append(kw) or {"id": "cs_1", "url": "https://c"},
     )
+    deadline = datetime(2026, 12, 27, 15, 10, tzinfo=UTC)
     details = dict(email="a@acme.example", email_domain="acme.example",
-                   company_name="Acme", slug="acme", admin_name="Ada")
+                   company_name="Acme", slug="acme", admin_name="Ada", expires_at=deadline)
 
     stripe_service.create_checkout_session(**details)
     stripe_service.create_checkout_session(**details)  # double-click / second tab
 
     assert calls[0]["idempotency_key"] == calls[1]["idempotency_key"]
+    assert calls[0]["expires_at"] == int(deadline.timestamp())  # reservation lapses with it
     assert calls[0]["subscription_data"]["billing_mode"] == {"type": "flexible"}
     assert calls[0]["managed_payments"] == {"enabled": False}  # Tessera is merchant of record
     changed = checkout_idempotency_key(
-        email="a@acme.example", slug="acme", company_name="Acme Inc", admin_name="Ada"
+        email="a@acme.example", slug="acme", company_name="Acme Inc", admin_name="Ada",
+        expires_at=int(deadline.timestamp()),
     )
     assert changed != calls[0]["idempotency_key"]  # new details -> new session
 

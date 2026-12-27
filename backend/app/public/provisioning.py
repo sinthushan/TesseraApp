@@ -16,6 +16,7 @@ from app.core.db import PublicSession, tenant_session
 from app.core.email import send_email
 from app.core.migrations import migrate_tenant
 from app.public.models import Tenant, TenantDomain, TenantStatus
+from app.public.reservations import release
 from app.tenant.models import (
     AuditLog,
     CompanySetting,
@@ -125,6 +126,8 @@ def _get_or_create_tenant_row(company: NewCompany) -> Tenant:
         session.add(tenant)
         session.flush()
         session.add(TenantDomain(domain=company.email_domain.lower(), tenant_id=tenant.id))
+        # The company now owns the address and domain; drop the hold from Checkout.
+        release(session, company.slug)
         return tenant
 
 

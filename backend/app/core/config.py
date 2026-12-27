@@ -36,6 +36,14 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""
+    # Load balancer addresses (comma-separated IPs/CIDRs) whose X-Forwarded-For header is
+    # trusted for the client IP. Empty = trust none (direct connections, local dev).
+    trusted_proxies: str = ""
+
+    # AWS KMS key (id, ARN or alias, in home_region) for encrypting SSO client secrets.
+    # Required in production; empty locally (a key derived from secret_key is used).
+    kms_key_id: str = ""
+
     # Customer Portal configuration with subscription updates disabled (seats are Tessera's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""
@@ -47,6 +55,8 @@ class Settings(BaseSettings):
                 raise ValueError("TESSERA_SECRET_KEY must be set in production")
             if not self.secure_cookies:
                 raise ValueError("TESSERA_SECURE_COOKIES must be true in production")
+            if not self.kms_key_id:
+                raise ValueError("TESSERA_KMS_KEY_ID must be set in production")
         return self
 
     def company_url(self, slug: str, path: str = "") -> str:

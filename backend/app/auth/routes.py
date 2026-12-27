@@ -7,7 +7,6 @@
 
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
@@ -48,7 +47,6 @@ OTP_PURPOSE = "login"
 OIDC_COOKIE = "tessera_oidc"
 OIDC_COOKIE_MAX_AGE = 600
 
-LoginMethod = Literal["code", "sso", "unavailable"]
 
 
 def _now() -> datetime:
@@ -64,22 +62,17 @@ def sso_enforced(db: Session) -> bool:
     return bool(setting and setting.value.get("enforced"))
 
 
-def choose_login_method(user: User | None, *, sso_ready: bool, enforced: bool) -> LoginMethod:
-    """Which way may this person sign in?
+def may_use_code(user: User | None, *, sso_ready: bool) -> bool:
+    """Is a code actually emailed to this person? (The response never says.)
 
-    - Active company admins can always use an email code (emergency path if SSO breaks).
-    - Once SSO is ready, everyone else uses SSO (this is also how new people get in: their
-      first SSO sign-in creates an access request).
-    - Before SSO is ready, only existing active users can use a code.
+    - Active company admins: always. It's the emergency way in if SSO breaks.
+    - Other active users: only until SSO is ready; after that they sign in with SSO, which
+      is also how new people get in (their first SSO sign-in creates an access request).
+    - Anyone else: never.
     """
-    if user is not None and user.status == UserStatus.ACTIVE:
-        if user.role == UserRole.COMPANY_ADMIN:
-            return "code"
-        if not enforced:
-            return "sso" if sso_ready else "code"
-    if sso_ready:
-        return "sso"
-    return "unavailable"
+    if user is None or user.status != UserStatus.ACTIVE:
+        return False
+    return user.role == UserRole.COMPANY_ADMIN or not sso_ready
 
 
 # ---------- email code ----------
@@ -87,6 +80,9 @@ def choose_login_method(user: User | None, *, sso_ready: bool, enforced: bool) -
 
 class LoginStart(BaseModel):
     email: EmailStr
+    # "SSO isn't working, email me a code": the admins' emergency path. Anyone may ask;
+    # only active company admins are actually sent a code.
+    emergency: bool = False
 
 
 class LoginVerify(BaseModel):
@@ -101,44 +97,55 @@ def login_start(
     db: Session = Depends(get_tenant_db),  # noqa: B008
     tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> dict[str, object]:
+    """Start signing in. The response depends only on the company's SSO setup and the
+    request, never on whether the email exists or what role it has, so it can't be used
+    to discover who works at the company or who its admins are."""
     email = body.email.lower()
-    user = find_user_by_email(db, email)
     cfg = db.get(SsoConfig, 1)
     sso_ready = cfg is not None and cfg.verified_at is not None
-    method = choose_login_method(user, sso_ready=sso_ready, enforced=sso_enforced(db))
-
-    if method == "sso":
+    if sso_ready and not body.emergency:
         return {"method": "sso", "redirect": "/api/auth/oidc/login"}
-    if method == "unavailable":
-        raise HTTPException(
-            status_code=400,
-            detail="Sign-in isn't available for this email yet. Ask your company admin.",
-        )
 
     hour_ago = _now() - timedelta(hours=1)
-    recent = db.scalar(
-        select(func.count())
-        .select_from(LoginCode)
-        .where(LoginCode.email == email, LoginCode.created_at > hour_ago)
+    ip = request.client.host if request.client else None
+    recent_for_email, recent_for_ip = (
+        db.scalar(
+            select(func.count())
+            .select_from(LoginCode)
+            .where(condition, LoginCode.created_at > hour_ago)
+        )
+        or 0
+        for condition in (LoginCode.email == email, LoginCode.ip_address == ip)
     )
-    if (recent or 0) >= otp.MAX_CODES_PER_EMAIL_PER_HOUR:
+    if (
+        recent_for_email >= otp.MAX_CODES_PER_EMAIL_PER_HOUR
+        or recent_for_ip >= otp.MAX_CODES_PER_IP_PER_HOUR
+    ):
         raise HTTPException(status_code=429, detail="Too many codes requested. Try again later.")
 
+    # Every request is recorded, even when no email is sent, so the rate limit above
+    # behaves the same for people who exist and people who don't. A request that sends
+    # nothing stores the hash of a code nobody knows: it can never be verified.
+    deliver = may_use_code(find_user_by_email(db, email), sso_ready=sso_ready)
     code = otp.generate_code()
     db.add(
         LoginCode(
             email=email,
-            code_hash=otp.hash_code(f"{OTP_PURPOSE}:{tenant.id}", email, code),
-            ip_address=request.client.host if request.client else None,
+            code_hash=otp.hash_code(
+                f"{OTP_PURPOSE}:{tenant.id}", email, code if deliver else otp.generate_code()
+            ),
+            ip_address=ip,
             expires_at=_now() + otp.CODE_TTL,
         )
     )
     db.commit()
-    send_email(
-        to=email,
-        subject=f"Your {tenant.name} sign-in code",
-        body=f"Your Tessera sign-in code for {tenant.name} is {code}. It expires in 10 minutes.",
-    )
+    if deliver:
+        send_email(
+            to=email,
+            subject=f"Your {tenant.name} sign-in code",
+            body=f"Your Tessera sign-in code for {tenant.name} is {code}. "
+            "It expires in 10 minutes.",
+        )
     return {"method": "code", "sso_available": sso_ready}
 
 
@@ -243,6 +250,7 @@ def oidc_callback(
     code: str,
     state: str,
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> RedirectResponse:
     try:
         saved = _oidc_serializer().loads(
@@ -261,7 +269,7 @@ def oidc_callback(
             code=code,
             redirect_uri=_redirect_uri(request),
             client_id=cfg.client_id,
-            client_secret=decrypt(cfg.client_secret_encrypted),
+            client_secret=decrypt(cfg.client_secret_encrypted, context=str(tenant.id)),
         )
         claims = oidc.validate_id_token(
             tokens["id_token"],

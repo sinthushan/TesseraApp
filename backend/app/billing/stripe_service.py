@@ -15,6 +15,7 @@ Rules this module follows (from Stripe's integration plan):
 
 import hashlib
 import logging
+from datetime import datetime
 from typing import Any
 
 import stripe
@@ -40,24 +41,41 @@ class NotReady(Exception):
 # ---------- sign-up ----------
 
 
-def checkout_idempotency_key(*, email: str, slug: str, company_name: str, admin_name: str) -> str:
+def checkout_idempotency_key(
+    *, email: str, slug: str, company_name: str, admin_name: str, expires_at: int
+) -> str:
     """Same sign-up details -> same key -> Stripe returns the same Checkout Session, so a
     double-click or a second tab can't start a second paid subscription. Changed details
-    get a new key (Stripe rejects a reused key with different parameters)."""
-    material = "\x1f".join([email.lower(), slug, company_name, admin_name])
+    (or a later expiry step) get a new key: Stripe rejects a reused key with different
+    parameters."""
+    material = "\x1f".join([email.lower(), slug, company_name, admin_name, str(expires_at)])
     return "checkout:" + hashlib.sha256(material.encode()).hexdigest()
 
 
 def create_checkout_session(
-    *, email: str, email_domain: str, company_name: str, slug: str, admin_name: str
-) -> str:
+    *,
+    email: str,
+    email_domain: str,
+    company_name: str,
+    slug: str,
+    admin_name: str,
+    expires_at: datetime,
+) -> tuple[str, str]:
+    """Returns (session id, payment page URL). The page stops accepting payment at
+    expires_at, which is also when the address reservation lapses."""
     settings = get_settings()
+    deadline = int(expires_at.timestamp())
     session = stripe.checkout.Session.create(
         api_key=settings.stripe_secret_key,
         idempotency_key=checkout_idempotency_key(
-            email=email, slug=slug, company_name=company_name, admin_name=admin_name
+            email=email,
+            slug=slug,
+            company_name=company_name,
+            admin_name=admin_name,
+            expires_at=deadline,
         ),
         mode="subscription",
+        expires_at=deadline,
         line_items=[{"price": settings.stripe_price_id, "quantity": 1}],
         customer_email=email,
         success_url=f"{settings.public_base_url}/signup/success?session_id={{CHECKOUT_SESSION_ID}}",
@@ -74,7 +92,7 @@ def create_checkout_session(
         # accounts can default Managed Payments to on, which would make Stripe the seller.
         managed_payments={"enabled": False},
     )
-    return session["url"]
+    return session["id"], session["url"]
 
 
 # ---------- webhooks ----------

@@ -25,10 +25,29 @@ def test_founding_admin_signs_in_with_email_code(company_client):
     assert me["csrf_token"]
 
 
-def test_unknown_person_cannot_sign_in_before_sso(company_client):
+def test_unknown_person_gets_same_answer_but_no_code(company_client, outbox):
     client = company_client("Acme")
-    resp = client.http.post("/api/auth/login/start", json={"email": "stranger@acme.example"})
-    assert resp.status_code == 400
+    known = client.http.post("/api/auth/login/start", json={"email": client.admin_email})
+    stranger = client.http.post("/api/auth/login/start", json={"email": "stranger@acme.example"})
+
+    # Identical responses: the endpoint can't be used to test who works at the company.
+    assert (stranger.status_code, stranger.json()) == (known.status_code, known.json())
+    codes_sent_to = [m.to for m in outbox if "sign-in code" in m.subject]
+    assert codes_sent_to == [client.admin_email]  # only the real person got a code
+    guess = client.http.post(
+        "/api/auth/login/verify", json={"email": "stranger@acme.example", "code": "000000"}
+    )
+    assert guess.status_code == 400
+
+
+def test_rate_limit_treats_unknown_emails_like_known_ones(company_client):
+    client = company_client("Acme")
+    for email in (client.admin_email, "stranger@acme.example"):
+        codes = [
+            client.http.post("/api/auth/login/start", json={"email": email}).status_code
+            for _ in range(6)
+        ]
+        assert codes == [200] * 5 + [429], email
 
 
 def test_logout_requires_csrf_then_ends_session(admin_client):
@@ -89,19 +108,33 @@ def test_new_sso_user_is_pending_with_access_request(admin_client, fake_idp):
     assert member.get("/api/team-spaces/mine").status_code == 403
 
 
-def test_after_enforcement_members_use_sso_but_admins_keep_email_code(admin_client, fake_idp):
+def test_after_enforcement_everyone_is_sent_to_sso(admin_client, fake_idp):
     _configure_sso(admin_client, fake_idp)
     fake_idp.sign_in(admin_client, test=True)
 
-    member = admin_client.http.post(
-        "/api/auth/login/start", json={"email": "someone@acme.example"}
-    ).json()
-    admin = admin_client.http.post(
-        "/api/auth/login/start", json={"email": admin_client.admin_email}
-    ).json()
+    answers = [
+        admin_client.http.post("/api/auth/login/start", json={"email": email}).json()
+        for email in ("someone@acme.example", admin_client.admin_email)
+    ]
 
-    assert member["method"] == "sso"
-    assert admin["method"] == "code" and admin["sso_available"] is True
+    # Admins aren't singled out, so the response doesn't reveal who the admins are.
+    assert answers[0] == answers[1] == {"method": "sso", "redirect": "/api/auth/oidc/login"}
+
+
+def test_emergency_code_reaches_admins_only(admin_client, fake_idp, outbox):
+    _configure_sso(admin_client, fake_idp)
+    fake_idp.sign_in(admin_client, test=True)
+    outbox.clear()
+
+    answers = [
+        admin_client.http.post(
+            "/api/auth/login/start", json={"email": email, "emergency": True}
+        ).json()
+        for email in ("someone@acme.example", admin_client.admin_email)
+    ]
+
+    assert answers[0] == answers[1] == {"method": "code", "sso_available": True}
+    assert [m.to for m in outbox] == [admin_client.admin_email]
 
 
 def test_id_token_with_wrong_nonce_is_rejected(admin_client, fake_idp):
