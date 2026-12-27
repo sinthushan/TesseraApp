@@ -294,6 +294,11 @@ class Ticket(TenantBase):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     first_assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The SLA result, frozen when the ticket completes (None = not frozen yet, or no SLA).
+    sla_elapsed_seconds: Mapped[int | None] = mapped_column(Integer)
+    sla_met: Mapped[bool | None] = mapped_column(Boolean)
+    # The furthest SLA warning sent so far: None, "at_risk" or "breached".
+    sla_alerted: Mapped[str | None] = mapped_column(String(20))
 
 
 class TicketEvent(TenantBase):
