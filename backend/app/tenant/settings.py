@@ -8,6 +8,13 @@ from app.tenant.models import CompanySetting
 COMPLETED = "Completed"
 MAX_STATUSES = 20
 
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DEFAULT_BUSINESS_HOURS: dict = {
+    "timezone": "America/Toronto",
+    "weekly": {d: [["09:00", "17:00"]] if d not in ("sat", "sun") else [] for d in DAYS},
+    "holidays": [],
+}
+
 
 def get_setting(db: Session, key: str, default: dict) -> dict:
     row = db.get(CompanySetting, key)

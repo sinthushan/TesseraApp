@@ -15,18 +15,18 @@ from app.auth.sessions import require_company_admin
 from app.notifications.preferences import company_policy, put_company_policy
 from app.tenant.context import get_tenant_db
 from app.tenant.models import AuditLog, StatusDefinition, User
-from app.tenant.settings import COMPLETED, get_setting, normalize_status_names, put_setting
+from app.tenant.settings import (
+    COMPLETED,
+    DAYS,
+    DEFAULT_BUSINESS_HOURS,
+    get_setting,
+    normalize_status_names,
+    put_setting,
+)
 
 router = APIRouter(prefix="/api/admin")
 
-DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-
-DEFAULT_BUSINESS_HOURS: dict = {
-    "timezone": "America/Toronto",
-    "weekly": {d: [["09:00", "17:00"]] if d not in ("sat", "sun") else [] for d in DAYS},
-    "holidays": [],
-}
 
 
 # ---------- business hours ----------
@@ -104,6 +104,7 @@ class NotificationDefaults(BaseModel):
     status_changed: NotificationRule = NotificationRule()
     assignee_changed: NotificationRule = NotificationRule()
     comment_added: NotificationRule = NotificationRule()
+    sla_warnings: NotificationRule = NotificationRule()
 
 
 class Policies(BaseModel):

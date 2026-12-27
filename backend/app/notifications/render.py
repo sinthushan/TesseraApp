@@ -2,6 +2,7 @@
 in order, with comment text included."""
 
 from collections.abc import Sequence
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -12,6 +13,14 @@ from app.tenant.models import Attachment, TeamSpace, Ticket, TicketComment, Tick
 from app.tenant.settings import get_setting
 
 MAX_SUBJECT = 150
+
+
+def duration(seconds: int) -> str:
+    """3h 50m, 45m, 2h."""
+    minutes = max(int(seconds), 0) // 60
+    hours, minutes = divmod(minutes, 60)
+    return " ".join(p for p in (f"{hours}h" if hours else "", f"{minutes}m" if minutes else "")
+                    if p) or "0m"
 
 
 def _name(user: User | None) -> str:
@@ -35,6 +44,13 @@ def _phrase(db: Session, e: TicketEvent, recipient: User) -> str:
         return f"{who} commented"
     if e.kind == "status_changed":
         return f"{who} changed the status to {d.get('to')}"
+    if e.kind == "sla_at_risk":
+        due = datetime.fromisoformat(d["due_at"]).astimezone(_tz(db)) if d.get("due_at") else None
+        left = duration(d.get("remaining_seconds") or 0)
+        when = f" (due {due:%b} {due.day}, {due:%H:%M})" if due else ""
+        return f"SLA at risk: {left} left{when}"
+    if e.kind == "sla_breached":
+        return "SLA breached"
     # assigned
     to_you = d.get("to") == str(recipient.id)
     target = "you" if to_you else d.get("to_name")
@@ -106,7 +122,8 @@ def render(db: Session, recipient: User, ticket: Ticket, events: Sequence[Ticket
         f"Open the ticket: {settings.company_url(company_slug, f'/tickets/{ticket.code}')}",
         "",
         "--",
-        "You get these emails because you requested this ticket or are its assignee.",
+        "You get these emails about tickets you requested or are assigned, and SLA warnings",
+        "for teams you manage.",
         "Choose which emails you get: "
         + settings.company_url(company_slug, "/settings/notifications"),
     ]

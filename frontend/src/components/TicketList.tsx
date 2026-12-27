@@ -1,12 +1,13 @@
 import { Anchor, Badge, Group, Table, Text } from '@mantine/core'
 import { Link } from 'react-router-dom'
 import { when, type TicketRow } from '../lib/tickets'
+import SlaBadge from './SlaBadge'
 
 interface Props {
   tickets: TicketRow[] | null
   empty: string
   /** Which columns matter where the list is shown. */
-  show?: { team?: boolean; requester?: boolean; assignee?: boolean }
+  show?: { team?: boolean; requester?: boolean; assignee?: boolean; sla?: boolean }
 }
 
 export function StatusBadge({ status, completed }: { status: string; completed: boolean }) {
@@ -26,6 +27,7 @@ export default function TicketList({ tickets, empty, show = {} }: Props) {
           {show.requester && <Table.Th>Requested by</Table.Th>}
           {show.assignee && <Table.Th>Assignee</Table.Th>}
           <Table.Th>Status</Table.Th>
+          {show.sla && <Table.Th>SLA</Table.Th>}
           <Table.Th>Updated</Table.Th>
         </Table.Tr>
       </Table.Thead>
@@ -52,6 +54,7 @@ export default function TicketList({ tickets, empty, show = {} }: Props) {
               </Table.Td>
             )}
             <Table.Td><StatusBadge status={t.status} completed={t.completed} /></Table.Td>
+            {show.sla && <Table.Td><SlaBadge sla={t.sla} detail /></Table.Td>}
             <Table.Td><Text size="xs" c="dimmed">{when(t.updated_at)}</Text></Table.Td>
           </Table.Tr>
         ))}

@@ -79,7 +79,7 @@ test('ticket changes reach the requester and assignee by email, as they choose',
     await rita.goto(url)
     await rita.getByRole('link', { name: 'Notifications' }).click()
     await expect(rita.getByRole('heading', { name: 'Ticket emails' })).toBeVisible()
-    await expect(rita.getByText("Following your company's default (on).")).toHaveCount(3)
+    await expect(rita.getByText("Following your company's default (on).")).toHaveCount(4) // the three ticket emails and SLA warnings (M5)
     await rita.getByRole('switch', { name: 'New comments' }).click()
     await expect(rita.getByText("Your choice. Your company's default is on.")).toBeVisible()
     await expect(rita.getByRole('switch', { name: 'New comments' })).not.toBeChecked()

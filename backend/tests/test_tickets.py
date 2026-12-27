@@ -18,7 +18,8 @@ def test_filing_gives_a_team_coded_ticket_in_the_owning_team(org):
     assert ticket["requester_team"]["acronym"] == "FIN"  # her only team, chosen for her
     assert ticket["answers"] == {"system": "VPN", "start": "2027-01-04"}
     assert ticket["form"]["version"] == 1
-    assert ticket["sla"] == {"business_hours": 16, "clock_start": "first_assigned"}
+    assert (ticket["sla"]["business_hours"], ticket["sla"]["clock_start"]) == (16, "first_assigned")
+    assert ticket["sla"]["state"] == "not_started"  # waits for the first assignment
     assert [e["kind"] for e in ticket["timeline"]] == ["created"]
     assert org.file("rita")["code"] == "OPS-0002"
 
@@ -92,7 +93,8 @@ def test_the_ticket_keeps_the_form_and_sla_it_was_filed_with(org):
 
     assert ticket["form"]["version"] == 1
     assert [f["key"] for f in ticket["form"]["fields"]] == ["system", "start", "approval"]
-    assert ticket["sla"] == {"business_hours": 16, "clock_start": "first_assigned"}
+    assert (ticket["sla"]["business_hours"], ticket["sla"]["clock_start"]) == (16, "first_assigned")
+    assert ticket["sla"]["state"] == "not_started"  # waits for the first assignment
     assert org.file()["form"]["version"] == 2  # new tickets use the new form
 
 

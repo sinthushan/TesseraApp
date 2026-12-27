@@ -1,5 +1,6 @@
 // Shapes returned by /api/tickets* (backend: app/tickets/routes.py).
 import type { FormField } from '../pages/team/types'
+import type { Sla } from './sla'
 
 export interface Person { id: string; display_name: string; email: string; active?: boolean }
 export interface TeamRef { id: string; name: string; acronym: string }
@@ -19,6 +20,7 @@ export interface TicketRow extends TicketSummary {
   assignee: Person | null
   created_at: string
   updated_at: string
+  sla: Sla
 }
 
 export interface AttachmentInfo {
@@ -40,7 +42,7 @@ export interface TimelineComment {
 }
 
 export interface TimelineEvent {
-  kind: 'created' | 'assigned' | 'status_changed' | 'linked' | 'unlinked'
+  kind: 'created' | 'assigned' | 'status_changed' | 'linked' | 'unlinked' | 'sla_at_risk' | 'sla_breached'
   actor: Person | null
   data: Record<string, unknown>
   at: string
@@ -48,12 +50,12 @@ export interface TimelineEvent {
 
 export interface Assignee extends Person { is_requester: boolean }
 
-export interface TicketDetail extends Omit<TicketRow, 'type'> {
+export interface TicketDetail extends Omit<TicketRow, 'type' | 'sla'> {
   access: 'full'
   type: { id: string; name: string }
   form: { version: number; fields: FormField[] }
   answers: Record<string, unknown>
-  sla: { business_hours: number | null; clock_start: 'requested' | 'first_assigned' }
+  sla: Sla & { business_hours: number | null; clock_start: 'requested' | 'first_assigned' }
   first_assigned_at: string | null
   completed_at: string | null
   attachments: AttachmentInfo[]

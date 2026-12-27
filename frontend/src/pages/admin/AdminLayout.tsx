@@ -9,6 +9,7 @@ const LINKS = [
   { to: 'sso', label: 'Single sign-on' },
   { to: 'business-hours', label: 'Business hours' },
   { to: 'policies', label: 'Policies' },
+  { to: 'reports', label: 'Reports' },
   { to: 'billing', label: 'Billing' },
 ]
 

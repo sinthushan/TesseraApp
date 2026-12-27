@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.notifications.queue import note_event
+from app.sla.service import freeze, measure_many
 from app.teams import ticket_types
 from app.teams.forms import FileField, parse_fields, validate_answers
 from app.teams.statuses import effective_statuses
@@ -60,15 +61,18 @@ def now() -> datetime:
     return datetime.now(UTC)
 
 
-def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, **data: Any) -> None:
-    """Add a history event, bump updated_at, mirror it into the company audit log, and
-    queue its emails (sent by the worker once the change has committed)."""
+def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, *,
+           touch: bool = True, **data: Any) -> None:
+    """Add a history event, bump updated_at (unless touch=False: SLA warnings aren't
+    updates), mirror it into the company audit log, and queue its emails (sent by the
+    worker once the change has committed)."""
     at = now()
     ticket_event = TicketEvent(ticket_id=ticket.id, actor_id=actor_id, kind=kind, data=data,
                                created_at=at)
     db.add(ticket_event)
     note_event(db, ticket, ticket_event)
-    ticket.updated_at = at
+    if touch:
+        ticket.updated_at = at
     audit(db, actor_id, f"ticket.{kind}", code=ticket.code, **data)
 
 
@@ -303,9 +307,11 @@ def rows(db: Session, tickets: list[Ticket]) -> list[dict[str, Any]]:
         select(TicketType.id, TicketType.name).where(
             TicketType.id.in_({t.ticket_type_id for t in tickets}))
     ).all()) if tickets else {}
+    sla = measure_many(db, tickets) if tickets else {}
     return [
         {
             **summary(t, teams[t.team_space_id]),
+            "sla": sla[t.id].as_dict(),
             "type": types.get(t.ticket_type_id, ""),
             "requester": who.get(t.requester_id),
             "requester_team": teams.get(t.requester_team_id) if t.requester_team_id else None,
@@ -490,6 +496,8 @@ def change_status(db: Session, access: TicketAccess, status: str, comment: str =
     previous, ticket.status = ticket.status, match["name"]
     if match["is_done"] or match["name"] == COMPLETED:
         ticket.completed_at = now()
+        db.flush()  # so freeze() sees this transaction's assignment history
+        freeze(db, ticket)
     record(db, ticket, access.user.id, "status_changed", previous=previous, to=ticket.status,
            completed=ticket.completed_at is not None)
 

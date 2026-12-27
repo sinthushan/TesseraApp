@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.auth.sessions import require_active_user
 from app.core.storage import get_storage
 from app.public.models import Tenant
+from app.sla.service import STATES as SLA_STATES
 from app.teams import ticket_types
 from app.teams.statuses import effective_statuses
 from app.tenant.context import get_tenant, get_tenant_db
@@ -107,6 +108,7 @@ def list_tickets(
     state: str = Query("open", pattern="^(open|completed|all)$"),
     basket: bool = False,
     q: str = Query("", max_length=200),
+    sla: str = Query("", pattern="^(|" + "|".join(SLA_STATES) + ")$"),
     user: User = Depends(require_active_user),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> list[dict[str, Any]]:
@@ -116,7 +118,10 @@ def list_tickets(
         )
     except (TicketError, TicketNotFound) as exc:
         raise http_error(exc) from exc
-    return service.rows(db, tickets)
+    rows = service.rows(db, tickets)
+    # Filtered after measuring: SLA state depends on the calendar and the clock, not on a
+    # stored column. Fine for team queues (up to 100 rows); revisit if queues grow.
+    return [r for r in rows if r["sla"]["state"] == sla] if sla else rows
 
 
 @router.get("/teams/{space_id}/tickets/search")
@@ -205,7 +210,9 @@ def detail(db: Session, access: TicketAccess) -> dict[str, Any]:
         "type": {"id": str(ticket_type.id), "name": ticket_type.name},
         "form": {"version": form.version, "fields": form.fields},
         "answers": t.answers,
-        "sla": {"business_hours": t.sla_business_hours, "clock_start": t.sla_clock_start.value},
+        # The snapshot taken at filing, plus where the clock stands now.
+        "sla": {**row["sla"], "business_hours": t.sla_business_hours,
+                "clock_start": t.sla_clock_start.value},
         "first_assigned_at": t.first_assigned_at.isoformat() if t.first_assigned_at else None,
         "completed_at": t.completed_at.isoformat() if t.completed_at else None,
         "attachments": [_attachment(a) for a in attachments if a.comment_id is None],
