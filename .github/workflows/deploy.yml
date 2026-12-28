@@ -1,0 +1,128 @@
+name: Deploy
+
+# Ships a commit to production (docs/infrastructure.md). Manual for the pilot: Actions → Deploy →
+# Run workflow. Order matters: migrations run before any new code serves traffic, and they
+# only add (expand/contract), so the old tasks keep working until they're replaced.
+#
+# The repository variables below come from `terraform output` in infra/prod (see
+# docs/infrastructure.md, "First deploy"). No AWS keys are stored: GitHub's OIDC token is
+# exchanged for the deploy role, which only trusts this repository's main branch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit, tag or branch to deploy (must be on main)
+        default: main
+
+permissions:
+  contents: read
+  id-token: write # OIDC → AWS deploy role
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never interrupt a half-finished deploy
+
+env:
+  AWS_REGION: ca-central-1
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production # add required reviewers on this environment to gate deploys
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Refuse commits that aren't on main
+        run: git merge-base --is-ancestor HEAD origin/main
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the backend image
+        id: image
+        env:
+          REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: |
+          image="$REPOSITORY:$(git rev-parse HEAD)"
+          docker build -t "$image" backend
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+      # One image, three task definitions (app, worker, migrate): each gets a new revision that
+      # differs from the live one only in its image.
+      - name: Register task definitions for this image
+        id: taskdefs
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+        run: |
+          for name in tessera-app tessera-worker tessera-migrate; do
+            aws ecs describe-task-definition --task-definition "$name" --query taskDefinition \
+              | jq --arg image "$IMAGE" '.containerDefinitions[0].image = $image
+                  | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                        .compatibilities, .registeredAt, .registeredBy)' > "$name.json"
+            arn=$(aws ecs register-task-definition --cli-input-json "file://$name.json" \
+              --query taskDefinition.taskDefinitionArn --output text)
+            echo "${name#tessera-}=$arn" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Run migrations
+        env:
+          TASK: ${{ steps.taskdefs.outputs.migrate }}
+        run: |
+          task=$(aws ecs run-task --cluster "${{ vars.ECS_CLUSTER }}" --task-definition "$TASK" \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PRIVATE_SUBNET_IDS }}],securityGroups=[${{ vars.TASK_SECURITY_GROUP_ID }}],assignPublicIp=DISABLED}" \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Migration task: $task"
+          aws ecs wait tasks-stopped --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task"
+          code=$(aws ecs describe-tasks --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task" \
+            --query 'tasks[0].containers[0].exitCode' --output text)
+          if [ "$code" != "0" ]; then
+            echo "::error::Migrations failed (exit $code); nothing was rolled out. Logs: CloudWatch /tessera/migrate"
+            exit 1
+          fi
+
+      - name: Roll out the app and the worker
+        run: |
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service tessera-app \
+            --task-definition "${{ steps.taskdefs.outputs.app }}" > /dev/null
+          aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service tessera-worker \
+            --task-definition "${{ steps.taskdefs.outputs.worker }}" > /dev/null
+          # ECS replaces tasks only once new ones pass the load balancer health check
+          # (/healthz); the circuit breaker rolls back a deploy that never gets healthy.
+          aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" \
+            --services tessera-app tessera-worker
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build and publish the frontend
+        working-directory: frontend
+        env:
+          VITE_BASE_DOMAIN: ${{ vars.BASE_DOMAIN }}
+        run: |
+          npm ci
+          npm run build
+          # Hashed assets can be cached forever; index.html must always be fresh.
+          aws s3 sync dist/assets "s3://${{ vars.FRONTEND_BUCKET }}/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync dist "s3://${{ vars.FRONTEND_BUCKET }}" --delete --exclude "assets/*" \
+            --cache-control "no-cache"
+          aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
+            --paths "/index.html" "/" > /dev/null
+
+      - name: Summary
+        run: |
+          echo "Deployed $(git rev-parse --short HEAD) to https://${{ vars.BASE_DOMAIN }}" >> "$GITHUB_STEP_SUMMARY"
