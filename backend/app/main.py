@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.admin.routes import router as admin_router
 from app.admin.settings_routes import router as admin_settings_router
 from app.api_access.routes import router as api_access_router
+from app.api_v1.routes import router as api_v1_router
 from app.auth.routes import router as auth_router
 from app.billing.routes import router as billing_router
 from app.core.proxy import TrustedProxyMiddleware
@@ -32,6 +33,7 @@ for router in (
     notifications_router,
     reports_router,
     api_access_router,
+    api_v1_router,
 ):
     app.include_router(router)
 
