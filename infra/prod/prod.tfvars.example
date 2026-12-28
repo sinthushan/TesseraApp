@@ -1,0 +1,9 @@
+# Copy to prod.tfvars (git-ignored), then: terraform -chdir=infra/prod plan -var-file=prod.tfvars
+domain            = "tessera.app"
+ops_email         = "ops@example.com" # alarm emails; confirm the subscription after apply
+github_repository = "owner/repo"      # whose "production" environment may deploy
+
+# Live Stripe prices (CA$100 per seat, CA$50 per API key) and portal configuration.
+stripe_price_id                = ""
+stripe_api_key_price_id        = ""
+stripe_portal_configuration_id = ""

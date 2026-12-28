@@ -26,6 +26,17 @@ def test_multiple_trusted_hops_are_skipped():
     assert client_ip_from("10.0.1.20", "198.51.100.7, 10.0.2.2", ALB) == "198.51.100.7"
 
 
+def test_behind_cloudfront_and_the_load_balancer_the_visitor_is_found():
+    # Production (infra/prod/ecs.tf): CloudFront appends the visitor's address, then the
+    # balancer appends CloudFront's. Both are trusted, so the visitor's is the answer, and a
+    # forged entry the visitor sent sits further left, unread.
+    proxies = parse_networks("10.0.0.0/20,10.0.16.0/20,130.176.0.0/18")
+    header = "1.2.3.4, 198.51.100.7, 130.176.12.34"
+    assert client_ip_from("10.0.3.9", header, proxies) == "198.51.100.7"
+    # Without CloudFront's ranges, every visitor would look like an edge server.
+    assert client_ip_from("10.0.3.9", header, ALB) == "130.176.12.34"
+
+
 def test_no_trusted_proxies_means_header_never_used():
     assert client_ip_from("10.0.1.20", "198.51.100.7", []) == "10.0.1.20"
 
