@@ -105,7 +105,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [API docs](../../docs/api.md) |
-| 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | pending | — |
+| 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | in-progress (built; complete once two teams are live and the baseline is recorded) | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [Pilot runbook](../../docs/pilot.md) |
 
 ## Decisions (Milestone 1 planning, 2026-12)
 - **Merchant of record:** Tessera, not Stripe. Stripe Managed Payments is explicitly turned off at Checkout, so Tessera handles GST/HST itself (Stripe Tax threshold monitoring until registration is required).
@@ -163,6 +163,12 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **Fair use:** no monthly cap; 600 calls a minute per company across all its keys (`TESSERA_API_CALLS_PER_MINUTE`), then 429 with `Retry-After`.
 - **Scope of update:** the same changes as the UI (status, comment, send back). Attachments stay in the UI for now.
 
+## Decisions (Milestone 7 planning, 2026-12)
+- **Hosting:** AWS `ca-central-1`, all in Terraform (`infra/`), deployed by a manual GitHub Actions workflow. Nothing is applied without the author's go-ahead. CloudFront's certificate and web ACL must live in `us-east-1`; they hold no customer data, and this is disclosed on Data locations.
+- **Pilot billing:** a free pilot flag. Tessera staff create a pilot company from the command line, free until a date, with no card. After that date the app answers 402 until a company admin subscribes through Stripe Checkout. API keys are free during a pilot.
+- **Baseline metrics in the app:** SLA compliance (already there), **back-and-forth before work starts** (the share of tickets that arrived complete and the median rounds back to the requester), **setup time** (sign-up to SSO, first team space, first ticket, first ticket between teams) and **continuity** (tickets returned to the basket when people leave, plus a live check for stranded tickets). "Moved off email" is asked of the pilot teams, not measured.
+- **Launch gaps closed:** uploads are virus-scanned (GuardDuty, in Canada) before anyone can download them; oversized requests are refused before they're read, and at the edge; worker failures and silence raise alarms; privacy and terms pages are published as drafts for review. The terms say confidential cases (HR, legal, investigations) aren't supported.
+
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
 - [x] ~~API in MVP?~~: resolved. Yes: get, create, update and assign, with filters.
@@ -199,7 +205,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - [x] ~~Visibility~~: resolved. The requester, the requester's team and the owning team can see the ticket. Only the assignee can change it.
 - [x] **Reporting depth:** which reports are required for the MVP, and who can see them (team admin, corporate admin, members)? *Resolved in Milestone 5: completion, open tickets and SLA adherence per team; members see their team's, company admins see every team's numbers.*
 - [ ] **Pricing model:** is the base price per seat, per company, or a flat license? (API access is already decided as a monthly add-on.) This affects the "cheaper than the giants" claim.
-- [ ] **Hypothesis metric fit:** SLA compliance can improve for reasons other than better intake forms. Should "back-and-forth before work starts" be the primary metric instead?
+- [ ] **Hypothesis metric fit:** SLA compliance can improve for reasons other than better intake forms. Should "back-and-forth before work starts" be the primary metric instead? *Milestone 7 measures both ("arrived complete" and median rounds); decide with the pilot's numbers.*
 
 ## Risks
 | Risk | Likelihood | Impact | Mitigation |
@@ -209,9 +215,9 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | A tenant isolation failure exposes one company's data to another | Low | Critical | Treat isolation as a launch-blocking requirement; test it automatically on every release |
 | Buyers who wanted the data under their own control reject a hosted service | Medium | High | Store all data in Canada and publish where it lives; answer the data export question |
 | An outside service sends ticket content outside Canada and breaks the residency promise | Medium | High | Check where each outside provider stores data before choosing it (see the outside services question) |
-| Teams use Tessera for sensitive matters anyway, and other teams can see the titles through the link dropdown | Medium | High | Say plainly during onboarding and in the terms of use that sensitive cases are not supported |
+| Teams use Tessera for sensitive matters anyway, and other teams can see the titles through the link dropdown | Medium | High | Say plainly during onboarding and in the terms of use that sensitive cases are not supported (in the draft terms since Milestone 7) |
 | Bulk API calls from one tenant slow the service for others ("unlimited" makes heavy use more likely) | Medium | Medium | Short-term throttling per tenant, with "unlimited" meaning no monthly cap rather than no limits at all (see fair-use question) |
-| No SLA baseline exists while requests go by email, so improvement is hard to prove | High | Medium | Capture baseline metrics in the first weeks of the pilot |
+| No SLA baseline exists while requests go by email, so improvement is hard to prove | High | Medium | Capture baseline metrics in the first weeks of the pilot (`python -m app.pilot report`, Milestone 7) |
 | SSO and identity integration differs between corporations | Medium | Medium | Validate which identity providers target buyers use |
 | Large vendors cut prices or ship "lite" editions | Medium | Medium | Compete on data control, flexibility and setup simplicity, not only price |
 
