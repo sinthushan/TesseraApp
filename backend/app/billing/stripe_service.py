@@ -16,7 +16,8 @@ Rules this module follows (from Stripe's integration plan):
 
 import hashlib
 import logging
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import stripe
@@ -96,6 +97,41 @@ def create_checkout_session(
     return session["id"], session["url"]
 
 
+def create_subscribe_session(tenant: Tenant, admin_email: str,
+                             now: datetime | None = None) -> str:
+    """Checkout that starts billing for a company that already exists (a pilot). Seats and
+    API keys are charged from what the company has now. Returns the payment page URL.
+
+    Clicking Subscribe twice within the same hour returns the same page (the idempotency
+    key includes the hour), so one company can't start two subscriptions by accident."""
+    from app.api_access.service import billable_key_count
+
+    settings = get_settings()
+    seats = max(1, active_user_count(tenant.schema_name))
+    with tenant_session(tenant.schema_name) as db:
+        keys = billable_key_count(db)
+    hour = int((now or datetime.now(UTC)).timestamp()) // 3600
+    expires_at = (hour + 2) * 3600  # 1–2 hours from now (Stripe needs 30 min to 24 h)
+    line_items = [{"price": settings.stripe_price_id, "quantity": seats}]
+    if keys and settings.stripe_api_key_price_id:
+        line_items.append({"price": settings.stripe_api_key_price_id, "quantity": keys})
+    session = stripe.checkout.Session.create(
+        api_key=settings.stripe_secret_key,
+        idempotency_key=f"subscribe:{tenant.id}:{seats}:{keys}:{admin_email.lower()}:{hour}",
+        mode="subscription",
+        expires_at=expires_at,
+        line_items=line_items,
+        customer_email=admin_email,
+        success_url=settings.company_url(tenant.slug, "/admin/billing?subscribed=1"),
+        cancel_url=settings.company_url(tenant.slug, "/admin/billing"),
+        metadata={"tenant_id": str(tenant.id), "slug": tenant.slug},
+        subscription_data={"metadata": {"slug": tenant.slug},
+                           "billing_mode": {"type": "flexible"}},
+        managed_payments={"enabled": False},
+    )
+    return session["url"]
+
+
 # ---------- webhooks ----------
 
 
@@ -122,6 +158,9 @@ def _retrieve_subscription(subscription_id: str) -> Any:
 
 def _on_checkout_completed(checkout: dict) -> None:
     md = checkout["metadata"]
+    if md.get("tenant_id"):
+        _on_existing_company_subscribed(checkout)
+        return
     tenant = provision_tenant(
         NewCompany(
             name=md["company_name"],
@@ -142,6 +181,32 @@ def _on_checkout_completed(checkout: dict) -> None:
         row.stripe_subscription_id = subscription_id
         if status:
             row.subscription_status = status
+
+
+def _on_existing_company_subscribed(checkout: dict) -> None:
+    """A pilot company paid: it becomes an ordinary subscriber, and its seat and API key
+    counts are set from what it has now (they may have changed since Checkout began)."""
+    subscription_id = checkout.get("subscription")
+    if not subscription_id:
+        log.warning("Checkout %s for an existing company has no subscription", checkout["id"])
+        return
+    status = _retrieve_subscription(subscription_id)["status"]
+    with PublicSession.begin() as session:
+        tenant = session.get(Tenant, uuid.UUID(checkout["metadata"]["tenant_id"]))
+        if tenant is None:
+            log.error("Checkout %s names a company that doesn't exist", checkout["id"])
+            return
+        if tenant.stripe_subscription_id not in (None, subscription_id):
+            log.error("%s already has subscription %s; not replacing it with %s",
+                      tenant.slug, tenant.stripe_subscription_id, subscription_id)
+            return
+        tenant.stripe_customer_id = checkout.get("customer")
+        tenant.stripe_subscription_id = subscription_id
+        tenant.subscription_status = status
+        session.flush()
+        session.expunge(tenant)
+    try_sync_seat_count(tenant)
+    try_sync_api_key_count(tenant)
 
 
 def _tenant_for_subscription(session, subscription_id: str) -> Tenant | None:

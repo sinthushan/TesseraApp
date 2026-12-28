@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_company_admin, require_company_admin_any_subscription
-from app.billing.stripe_service import try_sync_seat_count
+from app.billing.stripe_service import create_subscribe_session, try_sync_seat_count
 from app.core.config import get_settings
 from app.core.crypto import encrypt
 from app.public.models import Tenant
@@ -123,6 +123,20 @@ def billing_portal(
         **portal_args,
     )
     return {"url": session["url"]}
+
+
+@router.post("/billing/subscribe")
+def subscribe(
+    admin: User = Depends(require_company_admin_any_subscription),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+) -> dict[str, str]:
+    """Start paying: for a pilot company, before or after its pilot ends."""
+    if tenant.stripe_subscription_id:
+        raise HTTPException(status_code=409, detail=(
+            "Your company already has a subscription. Manage it in Stripe's billing portal."))
+    if not get_settings().stripe_secret_key:
+        raise HTTPException(status_code=503, detail="Billing isn't set up on this server.")
+    return {"url": create_subscribe_session(tenant, admin.email)}
 
 
 # ---------- access requests ----------

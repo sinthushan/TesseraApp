@@ -330,6 +330,15 @@ def _finish_sso_test(request: Request, db: Session, cfg: SsoConfig, email: str) 
 # ---------- session ----------
 
 
+def _pilot_info(tenant: Tenant) -> dict[str, object] | None:
+    from app.pilot.service import PILOT, last_day, pilot_ended
+
+    if tenant.subscription_status != PILOT:
+        return None
+    day = last_day(tenant)
+    return {"last_day": day.isoformat() if day else None, "ended": pilot_ended(tenant)}
+
+
 @router.get("/me")
 def me(
     principal: Principal = Depends(get_principal),  # noqa: B008
@@ -347,6 +356,7 @@ def me(
             "name": tenant.name,
             "slug": tenant.slug,
             "subscription_status": tenant.subscription_status,
+            "pilot": _pilot_info(tenant),
         },
     }
 

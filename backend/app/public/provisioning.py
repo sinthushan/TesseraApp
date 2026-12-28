@@ -8,6 +8,7 @@ crash halfway through must be recoverable by simply running it again.
 import logging
 import secrets
 from dataclasses import dataclass
+from datetime import datetime
 
 from sqlalchemy import select, update
 
@@ -53,6 +54,7 @@ class NewCompany:
     admin_email: str
     admin_name: str
     stripe_checkout_session_id: str | None = None
+    pilot_ends_at: datetime | None = None  # a free pilot: no Stripe subscription
 
 
 def _new_schema_name() -> str:
@@ -123,6 +125,8 @@ def _get_or_create_tenant_row(company: NewCompany) -> Tenant:
             home_region=get_settings().home_region,
             status=TenantStatus.PROVISIONING,
             stripe_checkout_session_id=company.stripe_checkout_session_id,
+            subscription_status="pilot" if company.pilot_ends_at else "active",
+            pilot_ends_at=company.pilot_ends_at,
         )
         session.add(tenant)
         session.flush()

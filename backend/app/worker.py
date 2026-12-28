@@ -112,10 +112,19 @@ def sla_alerts(now: datetime) -> int:
     return _each_tenant("SLA warnings", one)
 
 
+def pilot_reminders(now: datetime) -> int:
+    """Tell pilot companies' admins their pilot ends in 14 days, in 3 days, and that it
+    has ended."""
+    from app.pilot.service import send_reminders
+
+    return send_reminders(now)
+
+
 JOBS: tuple[tuple[str, timedelta, Callable[[datetime], int]], ...] = (
     ("sla_alerts", timedelta(minutes=1), sla_alerts),
     ("cleanup_uploads", timedelta(hours=1), cleanup_uploads),
     ("reconcile_seats", timedelta(days=1), reconcile_seats),
+    ("pilot_reminders", timedelta(hours=1), pilot_reminders),
 )
 
 

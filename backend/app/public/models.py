@@ -40,6 +40,9 @@ class Tenant(PublicBase):
     stripe_subscription_id: Mapped[str | None] = mapped_column(String(255))
     # Mirrors Stripe's subscription status (active, past_due, canceled, ...).
     subscription_status: Mapped[str] = mapped_column(String(32), default="active")
+    # Pilot companies (subscription_status "pilot") use Tessera free until this moment.
+    pilot_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    pilot_reminder_days: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

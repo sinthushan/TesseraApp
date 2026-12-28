@@ -101,6 +101,13 @@ def require_usable_subscription(tenant: Tenant = Depends(get_tenant)) -> Tenant:
         raise HTTPException(
             status_code=402, detail="Your company's Tessera subscription is inactive."
         )
+    from app.pilot.service import last_day, pilot_ended
+
+    if pilot_ended(tenant):
+        day = last_day(tenant)
+        raise HTTPException(status_code=402, detail=(
+            f"Your company's Tessera pilot ended on {day:%B} {day.day}, {day.year}. "
+            "A company admin can subscribe under Admin → Billing."))
     return tenant
 
 
