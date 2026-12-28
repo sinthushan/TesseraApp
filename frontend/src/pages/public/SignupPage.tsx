@@ -60,7 +60,8 @@ export default function SignupPage() {
       <Title order={2} mb="xs">Start using Tessera</Title>
       <Text c="dimmed" mb="lg">
         Lightweight ticketing for your teams. Your data is stored in Canada.{' '}
-        <Anchor href="/data-locations">Where is my data?</Anchor>
+        <Anchor href="/data-locations">Where is my data?</Anchor> By signing up you agree to the{' '}
+        <Anchor href="/terms">terms of service</Anchor> and <Anchor href="/privacy">privacy policy</Anchor>.
       </Text>
       <Paper withBorder p="lg">
         <Stepper active={step} size="sm">

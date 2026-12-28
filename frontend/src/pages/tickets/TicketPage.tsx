@@ -1,14 +1,15 @@
 import { ActionIcon, Alert, Anchor, Badge, Button, Center, Container, FileInput, Grid, Group, Loader, Paper, Select, Stack, Text, Textarea, Title } from '@mantine/core'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AnswersView } from '../../components/IntakeForm'
 import { StatusBadge } from '../../components/TicketList'
 import { api, uploadFiles } from '../../lib/api'
 import { useAuth } from '../../lib/authContext'
-import { fileSize, when, type TicketDetail, type TicketPageData, type TimelineComment, type TimelineEvent } from '../../lib/tickets'
+import { when, type TicketDetail, type TicketPageData, type TimelineComment, type TimelineEvent } from '../../lib/tickets'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 import { slaText } from '../team/types'
 import SlaBadge from '../../components/SlaBadge'
+import FileLink from '../../components/FileLink'
 import { duration, slaDetail } from '../../lib/sla'
 import { LinkPicker } from './NewTicketPage'
 
@@ -16,7 +17,19 @@ import { LinkPicker } from './NewTicketPage'
  *  see it (it belongs to other teams) get its code, title and status only. */
 export default function TicketPage() {
   const { code = '' } = useParams()
-  const { data, error, setData } = useApiResource<TicketPageData>(`/api/tickets/${code}`)
+  const { data, error, setData, reload } = useApiResource<TicketPageData>(`/api/tickets/${code}`)
+  const scanning = data !== null && 'attachments' in data && [
+    ...data.attachments,
+    ...data.timeline.flatMap((e) => (e.kind === 'comment' ? e.attachments : [])),
+  ].some((a) => a.scan_status === 'pending')
+
+  // Files can't be downloaded until they're scanned for viruses (usually seconds): refresh
+  // until they are, so their links appear by themselves.
+  useEffect(() => {
+    if (!scanning) return
+    const timer = window.setInterval(() => void reload(), 5000)
+    return () => window.clearInterval(timer)
+  }, [scanning, reload])
 
   if (error) {
     return (
@@ -190,11 +203,7 @@ function CommentView({ comment }: { comment: TimelineComment }) {
         <Text size="xs" c="dimmed">{when(comment.at)}</Text>
       </Group>
       {comment.body && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</Text>}
-      {comment.attachments.map((a) => (
-        <Anchor key={a.id} href={`/api/attachments/${a.id}`} download={a.filename} size="sm" display="block">
-          📎 {a.filename} <Text span size="xs" c="dimmed">({fileSize(a.size)})</Text>
-        </Anchor>
-      ))}
+      {comment.attachments.map((a) => <FileLink key={a.id} file={a} icon />)}
     </Paper>
   )
 }

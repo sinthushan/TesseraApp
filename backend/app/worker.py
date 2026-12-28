@@ -1,9 +1,10 @@
 """Tessera's background worker: `python -m app.worker` (add `--once` for a single pass).
 
-Every TESSERA_WORKER_POLL_SECONDS it sends due ticket emails for every active company. It
-also runs scheduled jobs: SLA warnings and virus-scan results (every minute), a heartbeat
-(every 5 minutes), deleting uploads never attached to a ticket and pilot reminders
-(hourly), and re-syncing each company's Stripe seat and API key counts (daily).
+Every TESSERA_WORKER_POLL_SECONDS it sends due ticket emails and reads virus-scan results
+(files can't be downloaded until then) for every active company. It also runs scheduled
+jobs: SLA warnings (every minute), a heartbeat (every 5 minutes), deleting uploads
+never attached to a ticket and pilot reminders (hourly), and re-syncing each company's
+Stripe seat and API key counts (daily).
 
 Every failure is logged with the word `worker_error`, and the heartbeat as
 `worker_heartbeat failed_emails=N overdue_scans=N`: CloudWatch alarms watch both (see
@@ -197,7 +198,6 @@ def pilot_reminders(now: datetime) -> int:
 
 JOBS: tuple[tuple[str, timedelta, Callable[[datetime], int]], ...] = (
     ("sla_alerts", timedelta(minutes=1), sla_alerts),
-    ("check_scans", timedelta(minutes=1), check_scans),
     ("heartbeat", timedelta(minutes=5), heartbeat),
     ("cleanup_uploads", timedelta(hours=1), cleanup_uploads),
     ("reconcile_seats", timedelta(days=1), reconcile_seats),
@@ -231,7 +231,8 @@ def run_job(name: str, every: timedelta, job: Callable[[datetime], int],
 
 
 def run_once(now: datetime | None = None) -> dict[str, int | None]:
-    results: dict[str, int | None] = {"ticket_emails": send_ticket_emails(now)}
+    results: dict[str, int | None] = {"ticket_emails": send_ticket_emails(now),
+                                      "scans": check_scans(now or datetime.now(UTC))}
     for name, every, job in JOBS:
         results[name] = run_job(name, every, job, now)
     return results

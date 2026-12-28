@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import TicketList from '../../components/TicketList'
 import { api } from '../../lib/api'
 import type { TicketRow } from '../../lib/tickets'
-import { useAuth } from '../../lib/authContext'
+import { useAuth, longDate } from '../../lib/authContext'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 
 interface Space { id: string; name: string; acronym: string; my_role: string }
@@ -48,6 +48,19 @@ export default function HomePage() {
         </Group>
       </Group>
 
+      {me?.company.pilot && !me.company.pilot.ended && (
+        <Alert color="blue" mb="md">
+          {me.company.name} is on a free Tessera pilot until {longDate(me.company.pilot.last_day)}.
+        </Alert>
+      )}
+      {me?.company.pilot?.ended && (
+        <Alert color="red" mb="md">
+          Your company's pilot ended on {longDate(me.company.pilot.last_day)}.{' '}
+          {me.role === 'company_admin'
+            ? <Anchor component={Link} to="/admin/billing">Subscribe to keep using Tessera</Anchor>
+            : 'Ask your company admin to subscribe to keep using Tessera.'}
+        </Alert>
+      )}
       {me?.company.subscription_status === 'past_due' && (
         <Alert color="orange" mb="md">Your company's payment is past due. Ask your company admin to update billing.</Alert>
       )}
