@@ -39,6 +39,7 @@ export interface TimelineComment {
   body: string
   attachments: AttachmentInfo[]
   at: string
+  via_api_key: { id: string; name: string } | null
 }
 
 export interface TimelineEvent {

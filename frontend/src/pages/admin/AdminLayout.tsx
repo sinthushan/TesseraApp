@@ -10,6 +10,7 @@ const LINKS = [
   { to: 'business-hours', label: 'Business hours' },
   { to: 'policies', label: 'Policies' },
   { to: 'reports', label: 'Reports' },
+  { to: 'api-access', label: 'API access' },
   { to: 'billing', label: 'Billing' },
 ]
 
