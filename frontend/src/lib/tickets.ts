@@ -30,6 +30,8 @@ export interface AttachmentInfo {
   content_type: string
   field_key: string | null
   comment_id: number | null
+  /** Only clean files can be downloaded (see components/FileLink). */
+  scan_status: 'pending' | 'clean' | 'infected' | 'unscannable'
 }
 
 export interface TimelineComment {

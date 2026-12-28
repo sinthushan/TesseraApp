@@ -92,3 +92,30 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  # Terraform for production (infra/). Static checks only: nothing here talks to AWS.
+  infra:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.17.3"
+      - run: terraform fmt -check -recursive infra
+      - name: terraform validate
+        run: |
+          for d in bootstrap prod; do
+            terraform -chdir=infra/$d init -backend=false -input=false
+            terraform -chdir=infra/$d validate
+          done
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: v0.66.0
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # plugin download rate limit
+        run: |
+          tflint --init --config "$PWD/infra/.tflint.hcl"
+          for d in bootstrap prod; do tflint --chdir=infra/$d --config "$PWD/infra/.tflint.hcl"; done
+      # Each skipped check carries its reason in a #checkov:skip comment next to the resource.
+      - run: pipx run checkov==3.4.17 -d infra --framework terraform --quiet --compact

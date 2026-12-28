@@ -1,0 +1,14 @@
+# Only alembic.ini, pyproject.toml, app/ and migrations/ go into the image.
+.env
+.env.*
+.venv
+var
+tests
+scripts
+**/__pycache__
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache
+Dockerfile
+.dockerignore

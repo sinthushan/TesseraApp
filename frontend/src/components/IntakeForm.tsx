@@ -1,7 +1,8 @@
-import { Anchor, Checkbox, FileInput, Group, Loader, NumberInput, Radio, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
+import { Checkbox, FileInput, Group, Loader, NumberInput, Radio, Select, Stack, Table, Text, Textarea, TextInput } from '@mantine/core'
 import { useState } from 'react'
 import { uploadFiles } from '../lib/api'
-import { fileSize, type AttachmentInfo } from '../lib/tickets'
+import FileLink from './FileLink'
+import type { AttachmentInfo } from '../lib/tickets'
 import { runAction } from '../lib/useApiAction'
 import type { FormField } from '../pages/team/types'
 
@@ -102,11 +103,7 @@ export function AnswersView({ fields, answers, attachments }: { fields: FormFiel
                   <Stack gap={2}>
                     {ids.map((id) => {
                       const file = byId.get(id)
-                      return file ? (
-                        <Anchor key={id} href={`/api/attachments/${id}`} download={file.filename}>
-                          {file.filename} <Text span size="xs" c="dimmed">({fileSize(file.size)})</Text>
-                        </Anchor>
-                      ) : null
+                      return file ? <FileLink key={id} file={file} /> : null
                     })}
                   </Stack>
                 )}

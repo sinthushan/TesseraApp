@@ -1,4 +1,4 @@
-import { Container, Table, Text, Title } from '@mantine/core'
+import { Anchor, Container, Table, Text, Title } from '@mantine/core'
 
 /** Published list of where customer data is stored (PRD: data residency). */
 const LOCATIONS = [
@@ -7,6 +7,8 @@ const LOCATIONS = [
   { what: 'Backups and logs', where: 'Canada (AWS ca-central-1)', service: 'AWS Backup, Amazon CloudWatch' },
   { what: 'Emails we send (they contain ticket details)', where: 'Canada (AWS ca-central-1)', service: 'Amazon SES' },
   { what: 'Encryption keys', where: 'Canada (AWS ca-central-1)', service: 'AWS KMS' },
+  { what: 'Virus scanning of attachments', where: 'Canada (AWS ca-central-1)', service: 'Amazon GuardDuty Malware Protection for S3' },
+  { what: 'The website itself (no customer data)', where: 'Served from the nearest edge location; requests for your data pass through to Canada uncached', service: 'Amazon CloudFront (its TLS certificate is held in AWS us-east-1, as CloudFront requires)' },
   { what: 'Billing details only (company name, admin email, card)', where: 'United States', service: 'Stripe — never receives ticket content' },
 ]
 
@@ -28,6 +30,9 @@ export default function DataLocationsPage() {
           ))}
         </Table.Tbody>
       </Table>
+      <Text size="sm" mt="lg">
+        <Anchor href="/privacy">Privacy policy</Anchor> · <Anchor href="/terms">Terms of service</Anchor>
+      </Text>
     </Container>
   )
 }

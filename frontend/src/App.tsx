@@ -21,6 +21,8 @@ const SpaceRequestsPage = lazy(() => import('./pages/admin/SpaceRequestsPage'))
 const SsoPage = lazy(() => import('./pages/admin/SsoPage'))
 const UsersPage = lazy(() => import('./pages/admin/UsersPage'))
 const DataLocationsPage = lazy(() => import('./pages/public/DataLocationsPage'))
+const PrivacyPage = lazy(() => import('./pages/public/LegalPages').then((m) => ({ default: m.PrivacyPage })))
+const TermsPage = lazy(() => import('./pages/public/LegalPages').then((m) => ({ default: m.TermsPage })))
 const SignupPage = lazy(() => import('./pages/public/SignupPage'))
 const SignupSuccessPage = lazy(() => import('./pages/public/SignupSuccessPage'))
 const TeamSpaceLayout = lazy(() => import('./pages/team/TeamSpaceLayout'))
@@ -49,6 +51,8 @@ function PublicSite() {
       <Route path="/signup" element={<SignupPage />} />
       <Route path="/signup/success" element={<SignupSuccessPage />} />
       <Route path="/data-locations" element={<DataLocationsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/terms" element={<TermsPage />} />
       <Route path="*" element={<Navigate to="/signup" replace />} />
     </Routes>
   )

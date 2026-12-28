@@ -18,10 +18,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_active_user, require_company_admin
-from app.reports.service import company_report, team_report, team_rows
+from app.public.models import Tenant
+from app.reports.service import (
+    company_report,
+    continuity,
+    rounds_before_work,
+    setup_timeline,
+    team_report,
+    team_rows,
+)
 from app.sla import service as sla_service
 from app.sla.service import company_calendar, measure_many
-from app.tenant.context import get_tenant_db
+from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import TeamSpace, TicketType, User, UserRole
 from app.tickets.permissions import team_roles
 from app.tickets.service import people, spaces
@@ -122,6 +130,7 @@ def get_team_report_csv(
     tickets = team_rows(db, space, start, end, _type(db, space, type_id))
     calendar = company_calendar(db)
     sla = measure_many(db, tickets, calendar=calendar)
+    before_work = rounds_before_work(db, tickets)
     who = people(db, [x for t in tickets for x in (t.requester_id, t.assignee_id)])
     teams = spaces(db, [t.requester_team_id for t in tickets])
     types = dict(db.execute(select(TicketType.id, TicketType.name)
@@ -146,10 +155,13 @@ def get_team_report_csv(
             when(t.completed_at), t.sla_business_hours or "", result.state,
             round(result.elapsed_seconds / 3600, 2) if result.target_seconds else "",
             to_complete,
+            when(before_work[t.id]["started_at"]), before_work[t.id]["rounds"],
+            before_work[t.id]["comments"],
         ])
     header = ["Code", "Title", "Type", "Status", "Requested by", "Requester's team", "Assignee",
               "Filed", "First assigned", "Completed", "SLA (business hours)", "SLA state",
-              "SLA business hours used", "Business hours to complete"]
+              "SLA business hours used", "Business hours to complete", "Work started",
+              "Rounds with the requester before work started", "Comments before work started"]
     stamp = end.astimezone(calendar.tz).date().isoformat()
     return _csv(f"{space.acronym}-report-{stamp}.csv", header, rows)
 
@@ -158,11 +170,14 @@ def get_team_report_csv(
 def get_company_report(
     period: Period = Depends(),  # noqa: B008
     _admin: User = Depends(require_company_admin),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict:
     start, end = period.bounds(db)
     return {"period": {"start": start.isoformat(), "end": end.isoformat()},
-            "teams": company_report(db, start, end)}
+            "teams": company_report(db, start, end),
+            "setup": setup_timeline(db, tenant.created_at),
+            "continuity": continuity(db, start, end)}
 
 
 @router.get("/admin/reports.csv")
@@ -174,9 +189,11 @@ def get_company_report_csv(
     start, end = period.bounds(db)
     header = ["Team", "Acronym", "Open", "In basket", "Open at risk", "Open breached",
               "Completed", "Median business hours to complete", "SLA met", "SLA missed",
-              "% SLA met"]
+              "% SLA met", "Filed and started", "% arrived complete",
+              "Median rounds before work started"]
     rows = [[r["team"]["name"], r["team"]["acronym"], r["open"], r["basket"], r["open_at_risk"],
              r["open_breached"], r["completed"], r["median_hours"], r["sla_met"],
-             r["sla_missed"], r["percent_met"]] for r in company_report(db, start, end)]
+             r["sla_missed"], r["percent_met"], r["started"], r["percent_arrived_complete"],
+             r["median_rounds"]] for r in company_report(db, start, end)]
     stamp = end.astimezone(company_calendar(db).tz).date().isoformat()
     return _csv(f"tessera-teams-report-{stamp}.csv", header, rows)

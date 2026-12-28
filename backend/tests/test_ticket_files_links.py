@@ -10,8 +10,15 @@ def _upload(client, *files):
 
 
 def _upload_ids(client, *files) -> list[str]:
+    """Upload, then let the worker read the (local, fake) virus scan, as it would within a
+    minute in production: until then nobody can download the files."""
+    from datetime import UTC, datetime
+
+    from app.worker import check_scans
+
     resp = _upload(client, *files)
     assert resp.status_code == 201, resp.text
+    check_scans(datetime.now(UTC))
     return [a["id"] for a in resp.json()]
 
 

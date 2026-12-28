@@ -387,6 +387,10 @@ class Attachment(TenantBase):
     size: Mapped[int] = mapped_column(Integer)
     storage_key: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Virus scan: pending -> clean, or infected / unscannable (bytes deleted). Only clean
+    # files can be downloaded. See app.worker.check_scans.
+    scan_status: Mapped[str] = mapped_column(String(20), default="pending")
+    scanned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TicketLink(TenantBase):

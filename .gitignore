@@ -22,3 +22,11 @@ frontend/dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Terraform: local state, providers, and per-account settings (keep the *.example files)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/**/backend.hcl
+infra/**/*.tfvars

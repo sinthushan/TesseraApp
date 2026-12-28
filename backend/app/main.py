@@ -11,6 +11,7 @@ from app.api_access.routes import router as api_access_router
 from app.api_v1.routes import router as api_v1_router
 from app.auth.routes import router as auth_router
 from app.billing.routes import router as billing_router
+from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
 from app.core.proxy import TrustedProxyMiddleware
 from app.notifications.routes import router as notifications_router
@@ -25,6 +26,7 @@ from app.tickets.routes import router as tickets_router
 
 app = FastAPI(title="Tessera")
 app.add_middleware(TrustedProxyMiddleware)
+app.add_middleware(BodyLimitMiddleware)  # outermost: refuses before anything reads
 for router in (
     signup_router,
     billing_router,

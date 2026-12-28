@@ -23,6 +23,38 @@ export interface TeamReport {
     percent_met: number | null
     weeks: { week: string; met: number; missed: number }[]
   }
+  back_and_forth: BackAndForth
+}
+
+/** Before work starts (a ticket's first status change): how often the team had to go back
+ *  to the requester for more information. "Arrived complete" means never. */
+export interface CompleteShare {
+  filed: number
+  started: number
+  arrived_complete: number
+  percent_arrived_complete: number | null
+  median_rounds: number | null
+  median_comments: number | null
+}
+
+export interface BackAndForth extends CompleteShare {
+  by_type: (CompleteShare & { type: string })[]
+  weeks: { week: string; started: number; arrived_complete: number }[]
+}
+
+export interface SetupStep {
+  step: 'signed_up' | 'sso' | 'team_space' | 'ticket' | 'cross_team'
+  label: string
+  at: string | null
+  days_after_sign_up: number | null
+}
+
+export interface Continuity {
+  removed_from_team: number
+  left_company: number
+  returned_to_basket: number
+  stranded_now: number
+  stranded_codes: string[]
 }
 
 export interface CompanyReportRow {
@@ -36,11 +68,20 @@ export interface CompanyReportRow {
   sla_met: number
   sla_missed: number
   percent_met: number | null
+  started: number
+  percent_arrived_complete: number | null
+  median_rounds: number | null
 }
 
 export interface CompanyReport {
   period: { start: string; end: string }
   teams: CompanyReportRow[]
+  setup: SetupStep[]
+  continuity: Continuity
+}
+
+export function percent(value: number | null): string {
+  return value === null ? '—' : `${value}%`
 }
 
 /** The last N days, or whole dates (YYYY-MM-DD, end included) in the company's time zone. */

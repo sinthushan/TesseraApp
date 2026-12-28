@@ -1,20 +1,34 @@
-# Tessera infrastructure (Milestones 1–6)
+# Tessera infrastructure (Milestones 1–7)
 
 Everything that stores customer data runs in **AWS `ca-central-1` (Montréal)**. The public
 data-locations page (`/data-locations` on the public site) must stay in sync with this file.
+
+It's all Terraform: `infra/bootstrap` (the state bucket, applied once) and `infra/prod`, one
+file per concern (`network`, `database`, `ecs`, `edge`, `files`, `kms`, `secrets`, `iam`,
+`monitoring`). CI checks it with `terraform fmt`/`validate`, tflint and checkov; every
+skipped checkov rule has its reason beside the resource. Standing it up, deploying and
+running a pilot: [pilot.md](pilot.md). Releases: **Actions → Deploy** (`.github/workflows/deploy.yml`),
+which builds `backend/Dockerfile` (one image for the app, the worker and migrations), runs
+migrations as a one-off task, rolls out both services and publishes the frontend.
+
+**One thing outside Canada, by necessity:** CloudFront requires its TLS certificate (ACM) and
+its web ACL (WAF) in `us-east-1`. Neither holds customer data. WAF keeps metrics only (no
+request logs or samples), and CloudFront serves `/api/*` uncached, so requests pass through
+the edge to Canada without being stored.
 
 ## Services
 
 | Concern | Service | Notes |
 |---|---|---|
 | Database | RDS for PostgreSQL 16, Multi-AZ | One `public` schema plus one `t_<12 hex>` schema per company. Automated backups kept in-region. |
-| App | ECS Fargate (FastAPI under uvicorn), behind an ALB | Run `python -c "from app.core.migrations import migrate_all; migrate_all()"` as a one-off task before each deploy. |
-| Worker | ECS Fargate, a second service (1 task) from the same image | `python -m app.worker`: sends ticket emails (batched, retried), checks SLAs every minute and records at-risk and breach warnings (which are emailed like other ticket changes), deletes uploads never attached to a ticket after a day (hourly), and re-syncs each company's Stripe seat count (daily). Same environment and task role as the app. Safe to run more than one: emails and jobs are claimed with row locks. Stops cleanly on SIGTERM. |
-| Frontend | S3 + CloudFront | Static Vite build. CloudFront serves `/api/*` from the ALB so cookies stay same-origin. |
+| App | ECS Fargate (FastAPI under uvicorn, 2 tasks), behind an ALB | The ALB only accepts CloudFront (its origin-facing prefix list, plus a secret `X-Origin-Verify` header). Migrations (`python -m app.core.migrations`) run as a one-off task before each rollout. Read-only root filesystem; uploads spool to a `/tmp` volume. |
+| Worker | ECS Fargate, a second service (1 task) from the same image | `python -m app.worker`: sends ticket emails (batched, retried) and reads virus-scan results on every pass, checks SLAs every minute and records at-risk and breach warnings (which are emailed like other ticket changes), deletes uploads never attached to a ticket after a day (hourly), and re-syncs each company's Stripe seat count (daily). Same environment and task role as the app. Safe to run more than one: emails and jobs are claimed with row locks. Stops cleanly on SIGTERM. |
+| Frontend | S3 + CloudFront | Static Vite build (private bucket, read through OAC). CloudFront serves `/api/*` from the ALB, uncached, forwarding every header including Host (the company's subdomain), so cookies stay same-origin. WAF (on CloudFront): blocks a declared `Content-Length` of 28 MB or more, more than 10,000 requests per IP per 5 minutes, AWS's IP reputation list and known bad inputs. |
 | Email | SES (SMTP interface) in ca-central-1 | `TESSERA_EMAIL_BACKEND=smtp`, SMTP credentials from Secrets Manager. Verify the sending domain with DKIM. |
-| Files | S3, SSE-KMS, private bucket (e.g. `tessera-files-ca`) | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
-| Secrets | Secrets Manager + KMS | `TESSERA_SECRET_KEY`, Stripe keys, SMTP credentials. A customer-managed KMS key (`alias/tessera-secrets`) encrypts each company's SSO client secret (envelope encryption, `app/core/crypto.py`). |
-| DNS / TLS | Route 53, ACM wildcard cert | `tessera.app` (public site) and `*.tessera.app` (one subdomain per company). |
+| Files | S3, SSE-KMS, private bucket (`tessera-files-<account>`), scanned by GuardDuty Malware Protection | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
+| Secrets | Secrets Manager + KMS | `tessera/*`: `TESSERA_SECRET_KEY`, the database URL (the app's own `tessera_app` role; RDS manages and rotates the master separately), Stripe keys, SMTP credentials. Created empty by Terraform and set by hand, so values never reach Terraform state. A customer-managed KMS key (`alias/tessera-secrets`) encrypts each company's SSO client secret (envelope encryption, `app/core/crypto.py`). |
+| DNS / TLS | Route 53, ACM wildcard certs | `tessera.app` (public site) and `*.tessera.app` (one subdomain per company). CloudFront's certificate is in us-east-1 (required), the ALB's in ca-central-1. SES: DKIM, MAIL FROM `mail.tessera.app`, DMARC. |
+| Monitoring | CloudWatch (logs kept 90 days, KMS-encrypted) + SNS email | Alarms: `worker_error` lines, failed ticket emails, overdue scans, no worker heartbeat for 15 minutes, API 5xx and health, database storage and CPU ([pilot.md](pilot.md#alarms)). |
 
 ## Production settings
 
@@ -32,24 +46,21 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 | `TESSERA_S3_BUCKET` | The attachments bucket in ca-central-1. The task role needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on that bucket only, and `kms:GenerateDataKey` / `kms:Decrypt` on the key for S3's use. |
 | `TESSERA_NOTIFY_BATCH_SECONDS` | `120` (default). A person's changes to one ticket within this window arrive as one email. |
 | `TESSERA_WORKER_POLL_SECONDS` | `15` (default). How often the worker looks for due emails and jobs. |
-| `TESSERA_TRUSTED_PROXIES` | The ALB's subnet CIDRs, comma-separated (e.g. `10.0.0.0/20,10.0.16.0/20`). Only these may set the client IP through `X-Forwarded-For`; per-IP rate limits depend on it. |
+| `TESSERA_TRUSTED_PROXIES` | The ALB's subnet CIDRs and CloudFront's origin-facing ranges (Terraform sets both). Only these may set the client IP through `X-Forwarded-For`; per-IP rate limits depend on it. Without CloudFront's ranges every visitor would look like an edge server. |
 
 ## Before launch (known gaps)
 
 - **Stripe is outside Canada.** It holds billing details only (company name, admin email,
   card) and never ticket content. This is disclosed on the data-locations page.
-- **Virus scanning of attachments.** Uploads are stored as sent. Add scanning (for example
-  GuardDuty Malware Protection for S3, which runs in ca-central-1) before external pilots,
-  and hold files as pending until a scan is clean.
-- **Upload size at the edge.** The API rejects files over 25 MB after receiving them; also cap
-  request bodies at the ALB/CloudFront so oversized uploads stop earlier.
-- **Worker health.** The worker logs every failure but nothing alerts on them yet. Add a
-  CloudWatch alarm on its error logs and on `notification_queue` rows marked failed.
 - **One-click unsubscribe.** Ticket emails link to the recipient's settings page but don't
   send `List-Unsubscribe` headers. They're transactional, so the bulk-sender rules don't
   require them; add them if a mailbox provider starts filtering.
-- **Legal pages.** Stripe's hosted pages (failed-payment and expiring-card emails) link to a
-  privacy policy and terms of service set in the Stripe Dashboard. Publish both first.
+- **Legal pages are drafts.** `/privacy` and `/terms` are published, marked as drafts, with
+  open choices as `[Decide: …]`. Have them reviewed, then set both URLs in the Stripe
+  Dashboard.
+- **DNSSEC** for the Route 53 zone, once the registrar is set.
+- **One NAT gateway.** If its zone fails, tasks lose outbound access (Stripe, SES, identity
+  providers) until it's back; add a second for production beyond the pilot.
 
 ## Launch hardening done (Milestone 1)
 
@@ -99,6 +110,24 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
   create the live price the same way before launch.
 - **Before launch:** FastAPI's default `/docs` and `/openapi.json` describe every route,
   including the UI's; consider turning them off in production (`docs_url=None`).
+
+## Done in Milestone 7
+
+- **Pilot companies.** `python -m app.pilot create|extend|end|list|report` ([pilot.md](pilot.md)).
+  A pilot is free until its last day (Toronto time), with reminder emails at 14, 3 and 0
+  days; then the app answers 402 until a company admin subscribes through Checkout.
+- **Virus scanning.** Each attachment is `pending` until scanned (tenant migration t0009;
+  earlier files count as clean). GuardDuty Malware Protection tags each new object; the
+  worker reads the tag on every pass. Clean files become downloadable; infected or
+  unscannable ones are deleted, audited and their uploader emailed. Downloads answer 409
+  while pending and 410 once removed. Locally a fake scanner flags the EICAR test string.
+- **Request size.** `BodyLimitMiddleware` (`app/core/body_limit.py`) refuses bodies over
+  26 MB on uploads and 2 MB elsewhere, from `Content-Length` or as soon as a streamed body
+  crosses the limit, before it's buffered; WAF stops declared oversized uploads at the edge.
+- **Worker health.** `worker_error` on every failure and a `worker_heartbeat` every 5 minutes
+  (`failed_emails=N overdue_scans=N`), for the CloudWatch alarms.
+- **Baseline metrics.** Back-and-forth before work starts, setup time and continuity, in the
+  reports and `python -m app.pilot report`.
 
 ## Local development
 

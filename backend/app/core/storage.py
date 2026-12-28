@@ -20,6 +20,19 @@ class Storage(Protocol):
     def put(self, key: str, data: BinaryIO, content_type: str) -> None: ...
     def open(self, key: str) -> Iterator[bytes]: ...
     def delete(self, key: str) -> None: ...
+    def scan_result(self, key: str) -> str | None: ...  # see SCAN_RESULTS; None = not yet
+
+
+# What a malware scan concluded about a file.
+CLEAN, INFECTED, UNSCANNABLE = "clean", "infected", "unscannable"
+# GuardDuty Malware Protection for S3 tags each scanned object with its result.
+GUARDDUTY_TAG = "GuardDutyMalwareScanResult"
+GUARDDUTY_RESULTS = {"NO_THREATS_FOUND": CLEAN, "THREATS_FOUND": INFECTED,
+                     "UNSUPPORTED": UNSCANNABLE, "ACCESS_DENIED": UNSCANNABLE,
+                     "FAILED": UNSCANNABLE}
+# Locally there's no scanner: files containing the standard antivirus test string count as
+# infected, so the whole flow can be tried (and tested) without real malware.
+EICAR_MARKER = b"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"
 
 
 def _safe_key(key: str) -> str:
@@ -51,6 +64,10 @@ class LocalStorage:
     def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
+    def scan_result(self, key: str) -> str | None:
+        found = any(EICAR_MARKER in chunk for chunk in self.open(key))
+        return INFECTED if found else CLEAN
+
 
 class S3Storage:
     def __init__(self, bucket: str, region: str, kms_key_id: str, client: Any = None) -> None:
@@ -80,6 +97,11 @@ class S3Storage:
 
     def delete(self, key: str) -> None:
         self.client.delete_object(Bucket=self.bucket, Key=_safe_key(key))
+
+    def scan_result(self, key: str) -> str | None:
+        tags = self.client.get_object_tagging(Bucket=self.bucket, Key=_safe_key(key))["TagSet"]
+        value = next((t["Value"] for t in tags if t["Key"] == GUARDDUTY_TAG), None)
+        return GUARDDUTY_RESULTS.get(value, UNSCANNABLE) if value else None
 
 
 @lru_cache
