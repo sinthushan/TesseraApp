@@ -1,7 +1,7 @@
 import { Alert, Anchor, Group, Paper, Progress, Select, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useState, type ReactNode } from 'react'
 import PeriodPicker from '../../components/PeriodPicker'
-import { hours, periodQuery, type Period, type TeamReport } from '../../lib/reports'
+import { hours, percent, periodQuery, type Period, type TeamReport } from '../../lib/reports'
 import { SLA_COLORS, SLA_LABELS, type SlaState } from '../../lib/sla'
 import { useApiResource } from '../../lib/useApiAction'
 import { useTeam, type TicketTypeSummary } from './types'
@@ -130,6 +130,26 @@ export default function TeamReportsPage() {
                 )
               })}
             </Stack>
+          </Section>
+
+          <Section title="Back-and-forth before work starts">
+            <SimpleGrid cols={{ base: 1, sm: 3 }} mb="md">
+              <Stat label="Arrived complete" value={percent(report.back_and_forth.percent_arrived_complete)}
+                hint={`${report.back_and_forth.arrived_complete} of ${report.back_and_forth.started} started without asking the requester for more`} />
+              <Stat label="Typical rounds" value={report.back_and_forth.median_rounds === null ? '—' : String(report.back_and_forth.median_rounds)}
+                hint="times sent back to the requester before work started (median)" />
+              <Stat label="Not started yet" value={String(report.back_and_forth.filed - report.back_and_forth.started)}
+                hint={`of ${report.back_and_forth.filed} filed in this period`} />
+            </SimpleGrid>
+            {report.back_and_forth.by_type.length > 1 && (
+              <Bars empty="" rows={report.back_and_forth.by_type.map((t) => ({
+                label: `${t.type}: ${percent(t.percent_arrived_complete)} arrived complete`, count: t.started,
+              }))} />
+            )}
+            <Text size="xs" c="dimmed" mt="sm">
+              Counted for tickets filed in this period, up to their first status change. A clear intake form should
+              push "arrived complete" up.
+            </Text>
           </Section>
         </>
       )}

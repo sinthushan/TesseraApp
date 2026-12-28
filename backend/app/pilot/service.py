@@ -183,3 +183,78 @@ def send_reminders(at: datetime | None = None) -> int:
         with PublicSession.begin() as session:
             session.get_one(Tenant, tenant.id).pilot_reminder_days = due
     return sent
+
+
+# ---------- the baseline, for the pilot write-up ----------
+
+
+def _pct(value: float | None) -> str:
+    return "—" if value is None else f"{value:g}%"
+
+
+def _num(value: float | None) -> str:
+    return "—" if value is None else f"{value:g}"
+
+
+def baseline_report(slug: str, start: date | None = None, end: date | None = None) -> str:
+    """The pilot's numbers as Markdown: per team, SLA compliance and back-and-forth; the
+    setup timeline; continuity. Any company, pilot or not (by default, sign-up to today)."""
+    from app.reports.service import continuity, setup_timeline, team_report
+    from app.sla.service import company_calendar
+    from app.tenant.models import TeamSpace
+
+    with PublicSession() as session:
+        tenant = session.scalars(select(Tenant).where(Tenant.slug == slug.strip().lower())).first()
+    if tenant is None:
+        raise PilotError(f"There's no company at {slug}.")
+    with tenant_session(tenant.schema_name) as db:
+        tz = company_calendar(db).tz
+        first = start or tenant.created_at.astimezone(tz).date()
+        last = end or now().astimezone(tz).date()
+        if last < first:
+            raise PilotError("--to is before --from.")
+        lo = datetime.combine(first, time(), tz)
+        hi = datetime.combine(last + timedelta(days=1), time(), tz)
+        reports = [team_report(db, space, lo, hi)
+                   for space in db.scalars(select(TeamSpace).order_by(TeamSpace.name))]
+        setup = setup_timeline(db, tenant.created_at)
+        kept = continuity(db, lo, hi)
+
+    def day(d: date) -> str:
+        return f"{d:%B} {d.day}, {d.year}"
+
+    lines = [f"# {tenant.name}: Tessera baseline, {day(first)} – {day(last)}", "",
+             "## By team", "",
+             "| Team | Filed | Work started | Arrived complete | Median rounds | "
+             "Completed | SLA met | Open now |",
+             "|---|---|---|---|---|---|---|---|"]
+    for r in reports:
+        bf, sla = r["back_and_forth"], r["sla"]
+        lines.append(
+            f"| {r['team']['name']} ({r['team']['acronym']}) | {bf['filed']} | {bf['started']} | "
+            f"{_pct(bf['percent_arrived_complete'])} | {_num(bf['median_rounds'])} | "
+            f"{r['completion']['count']} | {_pct(sla['percent_met'])} "
+            f"({sla['met']} of {sla['met'] + sla['missed']}) | {r['open']['count']} |")
+    lines += ["", "*Arrived complete*: work started without first asking the requester for "
+              "more information. *Rounds*: times a ticket went back to its requester before "
+              "work started. *SLA met*: of tickets completed in the period with an SLA.", "",
+              "## Weekly", ""]
+    for r in reports:
+        lines.append(f"**{r['team']['name']}**: " + "; ".join(
+            f"{w['week']}: SLA {w['met']} met / {w['missed']} missed, "
+            f"{a['arrived_complete']} of {a['started']} arrived complete"
+            for w, a in zip(r["sla"]["weeks"], r["back_and_forth"]["weeks"], strict=True)))
+    lines += ["", "## Setup", "", "| Step | Reached | Days after sign-up |", "|---|---|---|"]
+    for step in setup:
+        reached = (datetime.fromisoformat(step["at"]).astimezone(tz).strftime("%Y-%m-%d %H:%M")
+                   if step["at"] else "not yet")
+        lines.append(f"| {step['label']} | {reached} | {_num(step['days_after_sign_up'])} |")
+    lines += ["", "## Continuity", "",
+              f"- People removed from a team: {kept['removed_from_team']}; left the company: "
+              f"{kept['left_company']}",
+              f"- Open tickets returned to their team's basket: {kept['returned_to_basket']}",
+              f"- Open tickets stranded with someone who can't work them now: "
+              f"{kept['stranded_now']} (target 0)"
+              + (f": {', '.join(kept['stranded_codes'])}" if kept["stranded_codes"] else ""),
+              ""]
+    return "\n".join(lines)

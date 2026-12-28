@@ -1,7 +1,7 @@
-import { Alert, Anchor, Badge, Group, Paper, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Badge, Group, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import PeriodPicker from '../../components/PeriodPicker'
-import { hours, periodQuery, type CompanyReport, type Period } from '../../lib/reports'
+import { hours, percent, periodQuery, type CompanyReport, type Period } from '../../lib/reports'
 import { useApiResource } from '../../lib/useApiAction'
 
 /** Every team's numbers, side by side. Numbers only: opening a team's tickets still needs
@@ -40,6 +40,7 @@ export default function ReportsPage() {
                   <Table.Th ta="right">Completed</Table.Th>
                   <Table.Th ta="right">Typical time</Table.Th>
                   <Table.Th ta="right">SLA met</Table.Th>
+                  <Table.Th ta="right">Arrived complete</Table.Th>
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -65,12 +66,43 @@ export default function ReportsPage() {
                         <Text size="xs" c="dimmed">{r.sla_met} of {r.sla_met + r.sla_missed}</Text>
                       )}
                     </Table.Td>
+                    <Table.Td ta="right">
+                      {percent(r.percent_arrived_complete)}
+                      {r.started > 0 && <Text size="xs" c="dimmed">of {r.started} started</Text>}
+                    </Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
             </Table>
           )}
         </Paper>
+      )}
+      {report && (
+        <SimpleGrid cols={{ base: 1, md: 2 }}>
+          <Paper withBorder p="md">
+            <Title order={4} mb="sm">Getting set up</Title>
+            <Stack gap={6}>
+              {report.setup.map((s) => (
+                <Group key={s.step} justify="space-between" wrap="nowrap">
+                  <Text size="sm">{s.label}</Text>
+                  <Text size="sm" c={s.at ? undefined : 'dimmed'}>
+                    {s.at ? `${new Date(s.at).toLocaleDateString()}${s.step === 'signed_up' ? '' : ` · day ${s.days_after_sign_up}`}` : 'not yet'}
+                  </Text>
+                </Group>
+              ))}
+            </Stack>
+          </Paper>
+          <Paper withBorder p="md">
+            <Title order={4} mb="sm">When people leave</Title>
+            <Stack gap={6}>
+              <Text size="sm">{report.continuity.removed_from_team} removed from a team, {report.continuity.left_company} left the company in this period</Text>
+              <Text size="sm">{report.continuity.returned_to_basket} open tickets went back to their team's basket</Text>
+              {report.continuity.stranded_now === 0
+                ? <Text size="sm" c="green">No open ticket is stuck with someone who can't work it.</Text>
+                : <Alert color="red" p="xs">{report.continuity.stranded_now} open tickets are stuck with someone who can't work them: {report.continuity.stranded_codes.join(', ')}</Alert>}
+            </Stack>
+          </Paper>
+        </SimpleGrid>
       )}
     </Stack>
   )

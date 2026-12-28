@@ -5,6 +5,7 @@
     python -m app.pilot extend acme --until 2027-06-30
     python -m app.pilot end acme
     python -m app.pilot list
+    python -m app.pilot report acme [--from 2027-01-04] [--to 2027-02-28] > baseline.md
 """
 
 import argparse
@@ -43,6 +44,10 @@ def main(argv: list[str] | None = None) -> int:
     end = commands.add_parser("end", help="end a pilot now")
     end.add_argument("slug")
     commands.add_parser("list", help="list pilot companies")
+    report = commands.add_parser("report", help="the pilot's baseline metrics, as Markdown")
+    report.add_argument("slug")
+    report.add_argument("--from", dest="start", type=_date, help="default: sign-up day")
+    report.add_argument("--to", dest="end", type=_date, help="default: today (inclusive)")
     args = parser.parse_args(argv)
 
     try:
@@ -58,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "end":
             tenant = service.end_pilot(args.slug)
             print(f"{tenant.name}'s pilot has ended. Its admins will be emailed shortly.")
+        elif args.command == "report":
+            print(service.baseline_report(args.slug, args.start, args.end))
         else:
             for tenant in service.pilots():
                 state = "ended" if service.pilot_ended(tenant) else "running"
