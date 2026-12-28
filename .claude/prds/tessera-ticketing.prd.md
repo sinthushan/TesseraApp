@@ -104,7 +104,7 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 | 3 | Requests between teams | A requester can file a ticket against another team's type (with attachments) and get a team-coded ticket (for example `OPS-0001`); both teams can see it; the owning team can assign it to a member or back to the requester; only the assignee can comment or change status (with the comment rule applied); `Completed` tickets are final; related tickets from the same team can be linked | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 4 | Notifications | Creators and assignees get emails on status, assignee and comment changes, with user and company-wide preference controls | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
 | 5 | SLA & reporting | Teams and admins can see completion, open tickets and SLA adherence calculated on business hours | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) |
-| 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | pending | — |
+| 6 | API automation | A team can request API access, the company admin can request a key from Tessera, and once issued, an automation owner can get, create, update and assign tickets in bulk, with filters, under the same rules as the user interface | complete | `~/.claude/plans/soft-greeting-sparrow-….md` (outside repo) · [API docs](../../docs/api.md) |
 | 7 | Internal pilot | At least two teams at the author's company route requests between them through Tessera, and baseline metrics are captured | pending | — |
 
 ## Decisions (Milestone 1 planning, 2026-12)
@@ -155,16 +155,24 @@ We'll know we're right when **SLA compliance rates are high and improve over tim
 - **SLA warnings:** a new email, sent once when a ticket becomes at risk and once when it's breached, to its assignee if they're in the owning team, otherwise to the team's admins; never to the requester and never while paused. It follows the same company defaults, locks and personal choices as the other ticket emails. The warnings also appear in the ticket's history.
 - **CSV:** cells a spreadsheet would run as formulas are made inert.
 
+## Decisions (Milestone 6 planning, 2026-12)
+- **A key acts as a named member of its team.** Each call names the member in a `Tessera-Act-As` header and gets exactly that person's permissions, so every UI rule applies unchanged. If the member leaves the team, calls acting as them stop; other members still work.
+- **Issuing is automatic and billed.** The company admin's approval issues the key, with no Tessera staff step, and adds it to the company's subscription at **CA$50 per key per month**, prorated like seats. Revoking a key cancels it and its billing.
+- **Secrets:** a team admin of the key's team creates the secret after approval, and sees it once (only a hash is stored). Rotating replaces it at once and doesn't change billing. Company admins can approve and revoke but never see or create a secret.
+- **Batches:** up to 100 items per call, each item succeeding or failing on its own, with a result per item.
+- **Fair use:** no monthly cap; 600 calls a minute per company across all its keys (`TESSERA_API_CALLS_PER_MINUTE`), then 429 with `Retry-After`.
+- **Scope of update:** the same changes as the UI (status, comment, send back). Attachments stay in the UI for now.
+
 ## Open Questions
 - [x] ~~Hosting model~~: resolved. Tessera hosts a multi-tenant service, with each company's data siloed.
 - [x] ~~API in MVP?~~: resolved. Yes: get, create, update and assign, with filters.
 - [x] ~~Offboarding behavior~~: resolved. Open tickets return to the team basket.
 - [x] ~~API access~~: resolved. The team requests access from the company admin, the company admin requests a key from Tessera, and access is a paid monthly add-on.
 - [x] ~~API key scope~~: resolved. Each key belongs to one team; a team can have several keys; each key is charged monthly.
-- [ ] **What a team key can reach:** can a team's key only read and change tickets in its own team's space, or can it also create tickets in other teams' spaces (acting as a requester) and read tickets its team filed elsewhere?
-- [ ] **API key lifecycle:** who can revoke or rotate a key? What happens to a team's key when the add-on is cancelled?
-- [ ] **"Unlimited" vs. fair use:** unlimited monthly volume still needs a short-term throttle (calls per second or minute) so that one company can't slow the service for everyone else. What is the largest batch per call? Does a batch partly succeed, or fail as a whole?
-- [ ] **API assignment semantics:** can an automation assign tickets in any team space it can reach, or only in its own team?
+- [x] ~~What a team key can reach~~: resolved (Milestone 6). Whatever the member it acts as can reach: it files tickets with other teams as a requester and reads what its team filed elsewhere, as in the UI.
+- [x] ~~API key lifecycle~~: resolved (Milestone 6). Team admins create, rotate and revoke their team's keys; the company admin approves and can revoke any key. Revoking is cancelling: the key stops at once and leaves the bill. If the subscription itself lapses, every API call gets 402.
+- [x] ~~"Unlimited" vs. fair use~~: resolved (Milestone 6). No monthly cap; 600 calls a minute per company; batches of up to 100 items that partly succeed, item by item.
+- [x] ~~API assignment semantics~~: resolved (Milestone 6). As in the UI: only within the team that owns the ticket (or back to its requester), and only as a member allowed to assign it.
 - [x] ~~Leaving the company vs. leaving a team~~: resolved. Either way, each assigned ticket returns to the basket of the team that owns it.
 - [x] **Departed requesters:** when a requester leaves, what happens to tickets they *created*? *Resolved (Milestone 3): their tickets stay open and visible to both teams; any assigned back to them return to the owning team's basket; they can't be assigned again. Who gets requester notifications instead is decided in Milestone 4.* *Milestone 4: nobody. A departed requester's emails simply stop; the owning team keeps working the ticket.*
 - [x] ~~Data residency (MVP)~~: resolved. All data is in Canada, each company's home region is recorded at sign-up, and data locations are published.

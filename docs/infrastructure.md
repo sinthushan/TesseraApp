@@ -1,4 +1,4 @@
-# Tessera infrastructure (Milestones 1–4)
+# Tessera infrastructure (Milestones 1–6)
 
 Everything that stores customer data runs in **AWS `ca-central-1` (Montréal)**. The public
 data-locations page (`/data-locations` on the public site) must stay in sync with this file.
@@ -25,7 +25,8 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 | `TESSERA_BASE_DOMAIN` | `tessera.app` |
 | `TESSERA_PUBLIC_BASE_URL` | `https://tessera.app` |
 | `TESSERA_DATABASE_URL` | RDS endpoint, `sslmode=require` |
-| `TESSERA_STRIPE_*` | Live keys, the per-seat price ID and the portal configuration ID |
+| `TESSERA_STRIPE_*` | Live keys, the per-seat price ID, the API key price ID (`TESSERA_STRIPE_API_KEY_PRICE_ID`, CA$50 monthly, licensed, tax exclusive, on the same product as seats) and the portal configuration ID |
+| `TESSERA_API_CALLS_PER_MINUTE` | `600` (default). Automation API calls allowed per company per minute, across all its keys and app servers. |
 | `TESSERA_KMS_KEY_ID` | `alias/tessera-secrets` (in ca-central-1). The task role needs `kms:GenerateDataKey` and `kms:Decrypt` on that key only, with the condition `kms:EncryptionContextKeys = tessera`. |
 | `TESSERA_STORAGE_BACKEND` | `s3` (`local`, the default, writes to `TESSERA_LOCAL_STORAGE_DIR` for dev, tests and CI). |
 | `TESSERA_S3_BUCKET` | The attachments bucket in ca-central-1. The task role needs `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on that bucket only, and `kms:GenerateDataKey` / `kms:Decrypt` on the key for S3's use. |
@@ -81,6 +82,23 @@ data-locations page (`/data-locations` on the public site) must stay in sync wit
 - **Scaling note.** Queue filtering by SLA state and the reports measure tickets in the app,
   not in SQL: fine for team queues and a pilot's volumes; revisit (stored due times) if a
   team keeps thousands of open tickets.
+
+## Done in Milestone 6
+
+- **Automation API** at `/api/v1` ([docs/api.md](api.md); reference at `/api/v1/docs`).
+  Keys are stored as SHA-256 hashes in each company's schema; calls never read cookies and
+  UI routes never accept keys, so the API needs no CSRF token.
+- **Rate limit table.** `public.api_rate_windows (tenant_id, window_start, count)` counts each
+  company's calls per minute with one upsert per call, so the limit holds across app servers.
+  Windows older than 5 minutes are deleted as calls come in. Only calls with a valid key are
+  counted, so strangers can't use up a company's limit.
+- **API key billing.** Approving or revoking a key sets the quantity of the API key item on
+  the company's subscription (created at the first key, deleted at 0, prorated). It's also
+  re-synced on every subscription event and by the daily `reconcile_seats` job. Stripe
+  sandbox price: `price_1UrgIMDZcgAN0ruMCTTYkAem` (lookup key `tessera_api_key_monthly`);
+  create the live price the same way before launch.
+- **Before launch:** FastAPI's default `/docs` and `/openapi.json` describe every route,
+  including the UI's; consider turning them off in production (`docs_url=None`).
 
 ## Local development
 

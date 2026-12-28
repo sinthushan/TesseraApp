@@ -384,3 +384,14 @@ def test_history_audit_and_emails_show_the_key(org, api, outbox):
     [mail] = [m for m in outbox if m.to == "rita@acme.example" and code in m.subject]
     assert "Max took it (via API key Nightly import)." in mail.body
     assert "Max commented (via API key Nightly import)." in mail.body
+
+
+def test_the_reference_shows_only_the_automation_api(org):
+    http = org.c.http
+    schema = http.get("/api/v1/openapi.json").json()
+    assert sorted(schema["paths"]) == ["/api/v1/tickets", "/api/v1/tickets/assign",
+                                       "/api/v1/tickets/update", "/api/v1/tickets/{code}"]
+    assert set(schema["paths"]["/api/v1/tickets"]) == {"get", "post"}
+    assert schema["components"]["securitySchemes"]["actAs"]["name"] == "Tessera-Act-As"
+    page = http.get("/api/v1/docs")
+    assert page.status_code == 200 and "/api/v1/openapi.json" in page.text
