@@ -29,6 +29,7 @@ def pytest_configure(config: pytest.Config) -> None:
     os.environ["TESSERA_STRIPE_SECRET_KEY"] = "sk_test_fake"
     os.environ["TESSERA_STRIPE_WEBHOOK_SECRET"] = "whsec_test_fake"
     os.environ["TESSERA_STRIPE_PRICE_ID"] = "price_test_per_user"
+    os.environ["TESSERA_STRIPE_API_KEY_PRICE_ID"] = "price_test_api_key"
     os.environ["TESSERA_STORAGE_BACKEND"] = "local"
     os.environ["TESSERA_LOCAL_STORAGE_DIR"] = tempfile.mkdtemp(prefix="tessera-uploads-")
 
@@ -326,6 +327,8 @@ class FakeStripe:
     def __init__(self) -> None:
         self.subscriptions: dict[str, dict] = {}
         self.modified: list[dict] = []
+        self.created: list[dict] = []
+        self.deleted: list[dict] = []
         self.fail_modify = False
 
     def add_subscription(self, sub_id: str, status: str = "active", quantity: int = 1,
@@ -339,6 +342,23 @@ class FakeStripe:
         if sub_id not in self.subscriptions:
             self.add_subscription(sub_id)
         return self.subscriptions[sub_id]
+
+    def create_item(self, **kwargs: object) -> dict:
+        import stripe
+
+        if self.fail_modify:
+            raise stripe.APIConnectionError("Stripe is unreachable (test)")
+        item = {"id": f"si_new_{len(self.created)}", "quantity": kwargs["quantity"],
+                "price": {"id": kwargs["price"]}}
+        self.created.append(kwargs)
+        self.subscriptions[str(kwargs["subscription"])]["items"]["data"].append(item)
+        return item
+
+    def delete_item(self, item_id: str, **kwargs: object) -> dict:
+        self.deleted.append({"item": item_id, **kwargs})
+        for sub in self.subscriptions.values():
+            sub["items"]["data"] = [i for i in sub["items"]["data"] if i["id"] != item_id]
+        return {"id": item_id, "deleted": True}
 
     def modify_item(self, item_id: str, **kwargs: object) -> dict:
         import stripe
@@ -358,4 +378,6 @@ def fake_stripe(monkeypatch):
     fake = FakeStripe()
     monkeypatch.setattr("stripe.Subscription.retrieve", fake.retrieve)
     monkeypatch.setattr("stripe.SubscriptionItem.modify", fake.modify_item)
+    monkeypatch.setattr("stripe.SubscriptionItem.create", fake.create_item)
+    monkeypatch.setattr("stripe.SubscriptionItem.delete", fake.delete_item)
     return fake

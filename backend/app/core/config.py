@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""
+    # Per API key per month (CAD $50). Empty: approving keys doesn't touch billing.
+    stripe_api_key_price_id: str = ""
+    # API fair use: calls per company per minute, across all its keys.
+    api_calls_per_minute: int = 600
     # Load balancer addresses (comma-separated IPs/CIDRs) whose X-Forwarded-For header is
     # trusted for the client IP. Empty = trust none (direct connections, local dev).
     trusted_proxies: str = ""

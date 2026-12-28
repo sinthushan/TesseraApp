@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.billing.stripe_service import sync_seat_count
+from app.billing.stripe_service import sync_api_key_count, sync_seat_count
 from app.core.config import get_settings
 from app.core.db import PublicSession, tenant_session
 from app.core.storage import get_storage
@@ -88,11 +88,14 @@ def cleanup_uploads(now: datetime) -> int:
 
 
 def reconcile_seats(now: datetime) -> int:
-    """Set every company's Stripe seat count from its active users. Seat counts are also
+    """Set every company's Stripe seat count from its active users, and its API key count
+    from its keys that aren't revoked. Both are also
     synced on each user change; this repairs any drift from a missed sync."""
 
     def one(tenant: Tenant) -> int:
-        return 1 if sync_seat_count(tenant) is not None else 0
+        synced = sync_seat_count(tenant) is not None
+        sync_api_key_count(tenant)
+        return 1 if synced else 0
 
     return _each_tenant("Seat reconciliation", one)
 

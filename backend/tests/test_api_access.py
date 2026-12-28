@@ -130,3 +130,58 @@ def test_another_company_cannot_see_or_approve_these_requests(org, company_clien
     bravo.login_with_code(bravo.admin_email)
     assert bravo.get("/api/admin/api-access-requests").json() == []
     assert bravo.post(f"/api/admin/api-access-requests/{req['id']}/approve").status_code == 404
+
+
+# ---------- billing: $50 a month per key, from approval until revoked ----------
+
+
+def _billed(org, fake_stripe, sub_id):
+    from app.core.db import PublicSession
+    from app.public.models import Tenant
+
+    with PublicSession.begin() as s:
+        s.get_one(Tenant, org.c.tenant.id).stripe_subscription_id = sub_id
+    org.c.tenant.stripe_subscription_id = sub_id
+    fake_stripe.add_subscription(sub_id, quantity=6)
+    return fake_stripe.subscriptions[sub_id]
+
+
+def _api_items(sub):
+    return [(i["id"], i["quantity"]) for i in sub["items"]["data"]
+            if i["price"]["id"] == "price_test_api_key"]
+
+
+def test_keys_are_billed_from_approval_until_revoked(org, fake_stripe):
+    sub = _billed(org, fake_stripe, "sub_api_keys")
+    one = _approved_key(org, "One")
+    assert [(c["price"], c["quantity"], c["proration_behavior"]) for c in fake_stripe.created] == [
+        ("price_test_api_key", 1, "create_prorations")]
+    assert _api_items(sub) == [("si_new_0", 1)]
+
+    two = _approved_key(org, "Two")
+    _secret(org, two["id"])  # creating or rotating a secret doesn't change billing
+    _secret(org, two["id"])
+    assert _api_items(sub) == [("si_new_0", 2)]
+
+    org.as_("tess").post(f"/api/teams/{org.ops}/api-keys/{one['id']}/revoke")
+    assert _api_items(sub) == [("si_new_0", 1)]
+    org.c.post(f"/api/admin/api-keys/{two['id']}/revoke")
+    assert _api_items(sub) == []
+    assert [d["item"] for d in fake_stripe.deleted] == ["si_new_0"]
+    # Seats were never touched by any of this.
+    assert [m for m in fake_stripe.modified if m["item"] == "si_sub_api_keys"] == []
+
+
+def test_a_stripe_outage_never_blocks_approval_and_is_repaired_daily(org, fake_stripe):
+    from datetime import UTC, datetime
+
+    from app.worker import reconcile_seats
+
+    sub = _billed(org, fake_stripe, "sub_api_down")
+    fake_stripe.fail_modify = True
+    key = _approved_key(org)  # saved and usable even though billing failed
+    assert key["state"] == "needs_secret" and _api_items(sub) == []
+
+    fake_stripe.fail_modify = False
+    reconcile_seats(datetime.now(UTC))
+    assert _api_items(sub) == [("si_new_0", 1)]

@@ -17,8 +17,10 @@ from sqlalchemy.orm import Session
 
 from app.api_access import service
 from app.auth.sessions import require_company_admin
+from app.billing.stripe_service import try_sync_api_key_count
+from app.public.models import Tenant
 from app.teams.permissions import TeamContext, require_team_manager, require_team_member
-from app.tenant.context import get_tenant_db
+from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import (
     ApiAccessRequest,
     ApiKey,
@@ -155,6 +157,7 @@ def create_secret(
 def revoke_team_key(
     key_id: uuid.UUID,
     ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict[str, Any]:
     try:
@@ -163,6 +166,7 @@ def revoke_team_key(
     except (service.ApiAccessError, service.ApiAccessNotFound) as exc:
         raise _http(exc) from exc
     db.commit()
+    try_sync_api_key_count(tenant)
     return key_dict(key, ctx.space, _people(db, {key.revoked_by}))
 
 
@@ -189,13 +193,16 @@ def admin_requests(
 def approve_request(
     request_id: uuid.UUID,
     admin: User = Depends(require_company_admin),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict[str, Any]:
+    """Approving adds the key to the company's subscription ($50/month, prorated)."""
     try:
         key = service.approve(db, request_id, admin)
     except (service.ApiAccessError, service.ApiAccessNotFound) as exc:
         raise _http(exc) from exc
     db.commit()
+    try_sync_api_key_count(tenant)
     return key_dict(key, db.get_one(TeamSpace, key.team_space_id), {})
 
 
@@ -230,6 +237,7 @@ def admin_keys(
 def admin_revoke(
     key_id: uuid.UUID,
     admin: User = Depends(require_company_admin),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> dict[str, Any]:
     try:
@@ -238,4 +246,5 @@ def admin_revoke(
     except (service.ApiAccessError, service.ApiAccessNotFound) as exc:
         raise _http(exc) from exc
     db.commit()
+    try_sync_api_key_count(tenant)
     return key_dict(key, db.get_one(TeamSpace, key.team_space_id), _people(db, {admin.id}))
