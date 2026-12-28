@@ -28,6 +28,7 @@ resource "aws_lb" "main" {
 }
 
 resource "aws_lb_target_group" "app" {
+  #checkov:skip=CKV_AWS_378:TLS ends at the ALB; the hop to the tasks stays in private subnets, and only the ALB may reach them.
   name                 = "${local.name}-app"
   port                 = 8000
   protocol             = "HTTP"
