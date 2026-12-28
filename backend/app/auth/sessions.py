@@ -24,7 +24,8 @@ SESSION_TTL = timedelta(hours=12)
 INACTIVE_SUBSCRIPTION_STATUSES = frozenset({"canceled", "unpaid", "incomplete_expired"})
 
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
+    """SHA-256 of a secret token: what Tessera stores for session cookies and API keys."""
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -35,7 +36,7 @@ def _now() -> datetime:
 def start_session(db: Session, response: Response, user: User) -> UserSession:
     token = secrets.token_urlsafe(32)
     row = UserSession(
-        token_hash=_hash(token),
+        token_hash=hash_token(token),
         user_id=user.id,
         csrf_token=secrets.token_urlsafe(32),
         expires_at=_now() + SESSION_TTL,
@@ -56,7 +57,7 @@ def start_session(db: Session, response: Response, user: User) -> UserSession:
 def end_session(db: Session, request: Request, response: Response) -> None:
     token = request.cookies.get(COOKIE_NAME)
     if token:
-        db.execute(delete(UserSession).where(UserSession.token_hash == _hash(token)))
+        db.execute(delete(UserSession).where(UserSession.token_hash == hash_token(token)))
     response.delete_cookie(COOKIE_NAME, path="/")
 
 
@@ -76,7 +77,7 @@ def get_principal(request: Request, db: Session = Depends(get_tenant_db)) -> Pri
     token = request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(status_code=401, detail="Not signed in")
-    row = db.get(UserSession, _hash(token))
+    row = db.get(UserSession, hash_token(token))
     if row is None or row.expires_at <= _now():
         raise HTTPException(status_code=401, detail="Not signed in")
     user = db.get(User, row.user_id)

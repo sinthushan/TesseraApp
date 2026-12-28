@@ -5,7 +5,7 @@ import enum
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String
+from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import PublicBase
@@ -106,3 +106,17 @@ class ScheduledJob(PublicBase):
     name: Mapped[str] = mapped_column(String(50), primary_key=True)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_result: Mapped[str | None] = mapped_column(String(500))
+
+
+class ApiRateWindow(PublicBase):
+    """API calls a company made in one minute, for the fair-use limit. Counted in the
+    database so the limit holds across every app server."""
+
+    __tablename__ = "api_rate_windows"
+    __table_args__ = {"schema": "public"}
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("public.tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer)
