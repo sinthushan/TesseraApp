@@ -145,7 +145,7 @@ def search_team_tickets(
 def _attachment(a: Attachment) -> dict[str, Any]:
     return {"id": str(a.id), "filename": a.filename, "size": a.size,
             "content_type": a.content_type, "field_key": a.field_key,
-            "comment_id": a.comment_id}
+            "comment_id": a.comment_id, "scan_status": a.scan_status}
 
 
 def _assignees(db: Session, ticket: Ticket) -> list[dict[str, Any]]:
@@ -388,9 +388,12 @@ def download(
     db: Session = Depends(get_tenant_db),  # noqa: B008
 ) -> StreamingResponse:
     try:
-        attachment = attachments.readable(db, user, attachment_id)
+        attachment = attachments.downloadable(attachments.readable(db, user, attachment_id))
     except TicketNotFound as exc:
         raise http_error(exc) from exc
+    except attachments.FileNotReady as exc:
+        raise HTTPException(status_code=409 if exc.status == "pending" else 410,
+                            detail=str(exc)) from exc
     return StreamingResponse(
         get_storage().open(attachment.storage_key),
         media_type=attachment.content_type,

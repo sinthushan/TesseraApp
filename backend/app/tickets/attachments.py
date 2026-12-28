@@ -89,6 +89,28 @@ def readable(db: Session, user: User, attachment_id: uuid.UUID) -> Attachment:
     raise TicketNotFound("This file doesn't exist, or you can't open it.")
 
 
+class FileNotReady(TicketError):
+    """The file exists but can't be downloaded (yet): status says why."""
+
+    def __init__(self, status: str) -> None:
+        self.status = status
+        super().__init__(SCAN_MESSAGES[status])
+
+
+SCAN_MESSAGES = {
+    "pending": "This file is still being checked for viruses. Try again in a minute.",
+    "infected": "This file failed a virus scan and was removed.",
+    "unscannable": "This file couldn't be checked for viruses (for example, a "
+                   "password-protected archive), so it was removed.",
+}
+
+
+def downloadable(attachment: Attachment) -> Attachment:
+    if attachment.scan_status != "clean":
+        raise FileNotReady(attachment.scan_status)
+    return attachment
+
+
 def download_headers(attachment: Attachment) -> dict[str, str]:
     return {
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(attachment.filename)}",
