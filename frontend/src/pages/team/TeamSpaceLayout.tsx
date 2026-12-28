@@ -9,6 +9,7 @@ const TABS = [
   { value: 'ticket-types', label: 'Ticket types' },
   { value: 'statuses', label: 'Statuses' },
   { value: 'reports', label: 'Reports' },
+  { value: 'api', label: 'API' },
 ]
 
 /** A team space: members, ticket types and statuses. Members see everything read-only;

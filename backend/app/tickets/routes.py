@@ -190,9 +190,16 @@ def detail(db: Session, access: TicketAccess) -> dict[str, Any]:
     for a in attachments:
         if a.comment_id is not None:
             by_comment.setdefault(a.comment_id, []).append(_attachment(a))
+    via_for_comment = {  # which API key, if any, wrote each comment
+        (e.data or {}).get("comment_id"): e.data["via_api_key"]
+        for e in db.scalars(select(TicketEvent).where(TicketEvent.ticket_id == t.id,
+                                                      TicketEvent.kind == "commented"))
+        if (e.data or {}).get("via_api_key")
+    }
     timeline = [
         {"kind": "comment", "id": c.id, "actor": who.get(c.author_id), "body": c.body,
-         "attachments": by_comment.get(c.id, []), "at": c.created_at.isoformat()}
+         "attachments": by_comment.get(c.id, []), "at": c.created_at.isoformat(),
+         "via_api_key": via_for_comment.get(c.id)}
         for c in comments
     ] + [
         {"kind": e.kind, "actor": who.get(e.actor_id) if e.actor_id else None, "data": e.data,

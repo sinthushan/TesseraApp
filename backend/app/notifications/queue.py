@@ -39,6 +39,17 @@ def note_event(db: Session, ticket: Ticket, ticket_event: TicketEvent) -> None:
         db.info.setdefault(_PENDING, []).append((ticket, ticket_event))
 
 
+def pending_snapshot(db: Session) -> list:
+    """The emails noted so far in this transaction, before a step that may be undone."""
+    return list(db.info.get(_PENDING, []))
+
+
+def restore_pending(db: Session, snapshot: list) -> None:
+    """After undoing a step (a savepoint rolled back), forget the emails it noted and keep
+    everyone else's."""
+    db.info[_PENDING] = list(snapshot)
+
+
 def recipients(db: Session, ticket: Ticket, kind: str = "") -> list[User]:
     """The requester and the current assignee: active, once each. SLA warnings go to the
     owning team instead: the assignee if they're in it, otherwise the team's admins."""

@@ -132,8 +132,14 @@ function Details({ ticket }: { ticket: TicketDetail }) {
   )
 }
 
+/** "Max (via API key Nightly import)" for a change a script made as Max. */
+function via(name: string, key: unknown): string {
+  const k = key as { name?: string } | undefined
+  return k?.name ? `${name} (via API key ${k.name})` : name
+}
+
 function eventText(e: TimelineEvent): string {
-  const who = e.actor?.display_name ?? 'Tessera'
+  const who = via(e.actor?.display_name ?? 'Tessera', e.data.via_api_key)
   const d = e.data
   switch (e.kind) {
     case 'created':
@@ -180,7 +186,7 @@ function CommentView({ comment }: { comment: TimelineComment }) {
   return (
     <Paper withBorder p="sm" bg="gray.0">
       <Group justify="space-between" mb={4}>
-        <Text size="sm" fw={600}>{comment.actor?.display_name}</Text>
+        <Text size="sm" fw={600}>{via(comment.actor?.display_name ?? '', comment.via_api_key)}</Text>
         <Text size="xs" c="dimmed">{when(comment.at)}</Text>
       </Group>
       {comment.body && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{comment.body}</Text>}

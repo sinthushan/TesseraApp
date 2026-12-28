@@ -65,7 +65,10 @@ def record(db: Session, ticket: Ticket, actor_id: uuid.UUID | None, kind: str, *
            touch: bool = True, **data: Any) -> None:
     """Add a history event, bump updated_at (unless touch=False: SLA warnings aren't
     updates), mirror it into the company audit log, and queue its emails (sent by the
-    worker once the change has committed)."""
+    worker once the change has committed). A change made through the API records which
+    key made it (set on the session by app/api_v1/auth.py)."""
+    if "api_key" in db.info:
+        data = {**data, "via_api_key": db.info["api_key"]}
     at = now()
     ticket_event = TicketEvent(ticket_id=ticket.id, actor_id=actor_id, kind=kind, data=data,
                                created_at=at)

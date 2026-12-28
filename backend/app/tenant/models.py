@@ -175,6 +175,47 @@ class TeamSpaceRequest(TenantBase):
     decided_by: Mapped[uuid.UUID | None] = mapped_column()
 
 
+class ApiAccessRequest(TenantBase):
+    """A team admin asks for an API key for their team; a company admin approves (which
+    creates the key and adds it to the subscription) or rejects."""
+
+    __tablename__ = "api_access_requests"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_space_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    requested_by: Mapped[uuid.UUID] = mapped_column()
+    name: Mapped[str] = mapped_column(String(100))
+    reason: Mapped[str] = mapped_column(String(1000), default="")
+    status: Mapped[RequestStatus] = mapped_column(
+        _enum(RequestStatus, "request_status"), default=RequestStatus.PENDING
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column()
+
+
+class ApiKey(TenantBase):
+    """One team's API key: billed monthly from approval until revoked. The secret is created
+    (and rotated) by a team admin, shown once, and stored only as a hash."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = _SCHEMA
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    team_space_id: Mapped[uuid.UUID] = mapped_column(index=True)
+    request_id: Mapped[uuid.UUID | None] = mapped_column()
+    name: Mapped[str] = mapped_column(String(100))
+    prefix: Mapped[str | None] = mapped_column(String(16))
+    secret_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    revealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revealed_by: Mapped[uuid.UUID | None] = mapped_column()
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_by: Mapped[uuid.UUID | None] = mapped_column()
+
+
 class TeamMembership(TenantBase):
     __tablename__ = "team_memberships"
     __table_args__ = _SCHEMA

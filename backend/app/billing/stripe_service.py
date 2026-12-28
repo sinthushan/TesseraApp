@@ -11,6 +11,7 @@ Rules this module follows (from Stripe's integration plan):
   503 so Stripe redelivers it later instead of the event being lost.
 - Tessera's active-user count is the source of truth for seats. The portal can't change
   quantity, and every subscription event re-syncs it, which repairs any missed update.
+- The same goes for API keys: one subscription item, quantity = keys not revoked.
 """
 
 import hashlib
@@ -170,6 +171,7 @@ def _on_subscription_changed(subscription: dict) -> None:
     tenant = _refresh_subscription(subscription["id"], tessera_owned=tessera_owned)
     if tenant is not None and tenant.subscription_status not in TERMINAL_STATUSES:
         sync_seat_count(tenant)  # repairs a seat update that failed earlier
+        sync_api_key_count(tenant)
 
 
 def _invoice_subscription(invoice: dict) -> tuple[str | None, bool]:
@@ -252,6 +254,48 @@ def sync_seat_count(tenant: Tenant) -> int | None:
             api_key=settings.stripe_secret_key,
         )
     return quantity
+
+
+def _item_for_price(subscription: dict, price_id: str) -> dict | None:
+    for item in subscription["items"]["data"]:
+        if item["price"]["id"] == price_id:
+            return item
+    return None
+
+
+def sync_api_key_count(tenant: Tenant) -> int | None:
+    """Set the API key item's quantity to the company's keys that aren't revoked, adding the
+    item for the first key and removing it when none are left. Returns the count."""
+    from app.api_access.service import billable_key_count
+
+    settings = get_settings()
+    if (not tenant.stripe_subscription_id or not settings.stripe_secret_key
+            or not settings.stripe_api_key_price_id):
+        return None
+    with tenant_session(tenant.schema_name) as db:
+        quantity = billable_key_count(db)
+    subscription = _retrieve_subscription(tenant.stripe_subscription_id)
+    item = _item_for_price(subscription, settings.stripe_api_key_price_id)
+    common = {"proration_behavior": "create_prorations", "api_key": settings.stripe_secret_key}
+    if item is None and quantity > 0:
+        stripe.SubscriptionItem.create(
+            subscription=tenant.stripe_subscription_id, price=settings.stripe_api_key_price_id,
+            quantity=quantity, **common)
+    elif item is not None and quantity == 0:
+        stripe.SubscriptionItem.delete(item["id"], **common)
+    elif item is not None and item["quantity"] != quantity:
+        stripe.SubscriptionItem.modify(item["id"], quantity=quantity, **common)
+    return quantity
+
+
+def try_sync_api_key_count(tenant: Tenant) -> int | None:
+    """After approving or revoking a key: the change is saved, so a Stripe outage only gets
+    logged. The next subscription event or the daily reconcile repairs it."""
+    try:
+        return sync_api_key_count(tenant)
+    except (stripe.StripeError, LookupError):
+        log.exception("API key sync failed for %s; it will be retried", tenant.slug)
+        return None
 
 
 def try_sync_seat_count(tenant: Tenant) -> int | None:

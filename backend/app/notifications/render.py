@@ -105,6 +105,9 @@ def render(db: Session, recipient: User, ticket: Ticket, events: Sequence[Ticket
         stamp = f"{at:%b} {at.day}, {at:%H:%M}"
         if e.kind == "status_changed":
             phrase = f"{phrase} (was {e.data.get('previous')})"
+        via = (e.data or {}).get("via_api_key")
+        if via:
+            phrase = f"{phrase} (via API key {via.get('name')})"
         lines.append(f"- {stamp}  {phrase}.")
         if e.kind == "commented":
             comment = db.get(TicketComment, e.data.get("comment_id"))
