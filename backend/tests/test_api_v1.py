@@ -5,7 +5,7 @@ from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import get_settings
 from app.core.db import PublicSession
@@ -219,3 +219,168 @@ def test_another_companys_tickets_never_appear(org, api, tickets, company_client
     assert bravo.http.get("/api/v1/tickets/OPS-0001", headers={
         "authorization": f"Bearer {api.secret}", "tessera-act-as": "max@acme.example"}
     ).status_code == 401
+
+
+# ---------- changing tickets ----------
+
+
+def _new(org, title, **answers):
+    return {"ticket_type_id": org.access_type, "title": title, "answers": answers}
+
+
+def _queued(org) -> list[tuple[str, str, str]]:
+    """(ticket code, recipient key, event kind) for queued emails."""
+    from app.tenant.models import NotificationQueue, TicketEvent, User
+
+    keys = {f"{k}@acme.example": k for k in org.ids}
+    with org.c.db() as db:
+        rows = db.execute(
+            select(Ticket.code, User.email, TicketEvent.kind)
+            .join(NotificationQueue, NotificationQueue.ticket_event_id == TicketEvent.id)
+            .join(User, User.id == NotificationQueue.user_id)
+            .join(Ticket, Ticket.id == TicketEvent.ticket_id)
+            .order_by(NotificationQueue.id)).all()
+    return [(c, keys[e], k) for c, e, k in rows]
+
+
+def test_filing_many_saves_the_good_ones_and_reports_the_rest(org, api):
+    resp = api.post("/api/v1/tickets", json={"tickets": [
+        _new(org, "Laptop for Sam", system="VPN"),
+        _new(org, "No system chosen"),
+        _new(org, "Email for Ana", system="Email"),
+    ]})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["saved"], body["failed"]) == (2, 1)
+    ok_one, bad, ok_two = body["results"]
+    assert (ok_one["code"], ok_two["code"]) == ("OPS-0001", "OPS-0002")  # no gap
+    assert ok_one["ticket"]["requester"]["email"] == "max@acme.example"
+    assert (bad["index"], bad["ok"], bad["code"]) == (1, False, None)
+    assert "system" in bad["error"]["fields"]
+
+    # One at a time, as in the UI.
+    one = api.post("/api/v1/tickets", json=_new(org, "Payroll access", system="Payroll"))
+    assert (one.status_code, one.json()["code"]) == (201, "OPS-0003")
+    invalid = api.post("/api/v1/tickets", json=_new(org, "Nothing"))
+    assert invalid.status_code == 400 and "system" in invalid.json()["detail"]["errors"]
+
+    every_one_bad = api.post("/api/v1/tickets", json={"tickets": [_new(org, "x")]})
+    assert (every_one_bad.status_code, every_one_bad.json()["saved"]) == (422, 0)
+    too_many = api.post("/api/v1/tickets", json={"tickets": [_new(org, "x", system="VPN")] * 101})
+    assert too_many.status_code == 422
+    with org.c.db() as db:
+        assert db.scalar(select(func.count()).select_from(Ticket)) == 3
+
+
+def test_assigning_many_follows_the_ui_rules(org, api):
+    codes = [org.file(title=f"T{n}")["code"] for n in range(4)]
+    resp = api.post("/api/v1/tickets/assign", json={"items": [
+        {"code": codes[0], "assignee": "max@acme.example"},
+        {"code": codes[1], "assignee": "fay@acme.example"},  # not in Operations
+        {"code": codes[2], "assignee": "tess@acme.example", "comment": "Yours"},
+        {"code": codes[3], "assignee": "nobody@acme.example"},
+        {"code": "OPS-9999", "assignee": "max@acme.example"},
+    ]})
+    assert resp.status_code == 200, resp.text
+    results = resp.json()["results"]
+    assert [r["ok"] for r in results] == [True, False, True, False, False]
+    assert "owning team" in results[1]["error"]["detail"]
+    assert results[0]["ticket"]["assignee"]["email"] == "max@acme.example"
+    # The failed items queued nothing; the others queued their usual emails.
+    assert sorted(_queued(org)) == sorted([
+        (codes[0], "rita", "assigned"), (codes[0], "max", "assigned"),
+        (codes[2], "rita", "commented"), (codes[2], "rita", "assigned"),
+        (codes[2], "tess", "commented"), (codes[2], "tess", "assigned"),
+    ])
+    # Tess's ticket: Max isn't its assignee or a team admin, so he can't move it.
+    again = api.post("/api/v1/tickets/assign", json={"items": [
+        {"code": codes[2], "assignee": None}]})
+    assert again.status_code == 422
+    # Tess, a team admin, can send it to the basket.
+    basket = api.post("/api/v1/tickets/assign", as_="tess",
+                      json={"items": [{"code": codes[2], "assignee": None}]})
+    assert basket.json()["results"][0]["ticket"]["assignee"] is None
+
+
+def test_updating_many_follows_the_ui_rules(org, api):
+    from app.tenant.settings import put_setting
+
+    codes = [org.file(title=f"T{n}")["code"] for n in range(3)]
+    api.post("/api/v1/tickets/assign", json={"items": [
+        {"code": c, "assignee": "max@acme.example"} for c in codes[:2]]})
+
+    as_tess = api.post("/api/v1/tickets/update", as_="tess",
+                       json={"items": [{"code": codes[0], "status": "Completed"}]})
+    assert "assignee" in as_tess.json()["results"][0]["error"]["detail"]
+
+    with org.c.db() as db:
+        put_setting(db, "require_comment_on_status_change", {"enabled": True})
+    resp = api.post("/api/v1/tickets/update", json={"items": [
+        {"code": codes[0], "status": "Completed"},  # no comment, but the company asks for one
+        {"code": codes[1], "status": "Completed", "comment": "Done from the script."},
+        {"code": codes[2], "comment": "Looking"},  # in the basket: Max isn't its assignee
+        {"code": codes[0], "status": "Nonsense", "comment": "x"},
+        {"code": codes[0]},
+        {"code": codes[0], "comment": "Still on it"},
+    ]})
+    results = resp.json()["results"]
+    assert [r["ok"] for r in results] == [False, True, False, False, False, True]
+    assert "comment" in results[0]["error"]["detail"]
+    assert results[1]["ticket"]["status"] == "Completed"
+    assert "Say what to change" in results[4]["error"]["detail"]
+    final = api.post("/api/v1/tickets/update", json={"items": [
+        {"code": codes[1], "status": "Open", "comment": "Reopen"}]})
+    assert final.status_code == 422  # Completed is final
+
+
+def test_filing_with_another_team_and_sending_it_back(org, api):
+    fin_type = org.as_("rita").post(f"/api/teams/{org.fin}/ticket-types", json={
+        "name": "Invoice", "sla_business_hours": None, "sla_clock_start": "requested",
+        "fields": []}).json()["id"]
+    filed = api.post("/api/v1/tickets", json={"ticket_type_id": fin_type,
+                                              "title": "Pay the vendor", "answers": {}})
+    code = filed.json()["code"]
+    assert (code, filed.json()["requester_team"]["acronym"]) == ("FIN-0001", "OPS")
+    # Rita asks Max (the requester) for more information; the script answers as Max.
+    assert org.as_("rita").post(f"/api/tickets/{code}/assign", json={
+        "assignee_id": org.ids["rita"]}).status_code == 200
+    assert org.as_("rita").post(f"/api/tickets/{code}/assign", json={
+        "assignee_id": org.ids["max"], "comment": "Which vendor?"}).status_code == 200
+    back = api.post("/api/v1/tickets/update", json={"items": [
+        {"code": code, "send_back": True, "comment": "Acme Paper"}]})
+    assert back.json()["results"][0]["ticket"]["assignee"]["email"] == "rita@acme.example"
+    # Max can't assign Finance's ticket: only the owning team assigns.
+    nope = api.post("/api/v1/tickets/assign", json={"items": [
+        {"code": code, "assignee": "max@acme.example"}]})
+    assert "owning team" in nope.json()["results"][0]["error"]["detail"]
+
+
+def test_history_audit_and_emails_show_the_key(org, api, outbox):
+    from datetime import timedelta as td
+
+    from app.core.db import tenant_session
+    from app.notifications.deliver import deliver_due
+    from app.tenant.models import AuditLog
+
+    code = org.file(title="Badge for Sam")["code"]
+    api.post("/api/v1/tickets/assign", json={"items": [
+        {"code": code, "assignee": "max@acme.example", "comment": "On it"}]})
+    page = org.as_("rita").get(f"/api/tickets/{code}").json()
+    [assigned] = [e for e in page["timeline"] if e["kind"] == "assigned"]
+    [comment] = [e for e in page["timeline"] if e["kind"] == "comment"]
+    via = {"id": assigned["data"]["via_api_key"]["id"], "name": "Nightly import"}
+    assert assigned["data"]["via_api_key"] == via and comment["via_api_key"] == via
+    created = next(e for e in page["timeline"] if e["kind"] == "created")
+    assert "via_api_key" not in created["data"]  # Rita filed it in the browser
+
+    with org.c.db() as db:
+        details = [d for a, d in db.execute(select(AuditLog.action, AuditLog.details))
+                   if a == "ticket.assigned"]
+    assert details[0]["via_api_key"]["name"] == "Nightly import"
+
+    tenant = org.c.tenant
+    with tenant_session(tenant.schema_name) as db:
+        deliver_due(db, tenant.slug, now=datetime.now(UTC) + td(minutes=5))
+    [mail] = [m for m in outbox if m.to == "rita@acme.example" and code in m.subject]
+    assert "Max took it (via API key Nightly import)." in mail.body
+    assert "Max commented (via API key Nightly import)." in mail.body

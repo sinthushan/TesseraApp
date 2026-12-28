@@ -1,6 +1,9 @@
 """The automation API. Every call acts as one member of the key's team (see auth.py) and
 goes through the same service code as the user interface.
 
+Changing (one or many, each item on its own; see below):
+- POST /api/v1/tickets, /api/v1/tickets/assign, /api/v1/tickets/update
+
 Reading:
 - GET /api/v1/tickets: every ticket the member can see in full, newest first, filtered,
   100 at a time with a cursor; or ?codes=OPS-0001,OPS-0002 for particular tickets.
@@ -10,21 +13,25 @@ Reading:
 import base64
 import binascii
 import uuid
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.api_v1.auth import ApiCaller, require_api_member
+from app.notifications.queue import pending_snapshot, restore_pending
 from app.sla.service import STATES as SLA_STATES
 from app.sla.service import measure_many
 from app.tenant.context import get_tenant_db
 from app.tenant.models import Ticket, User
 from app.tickets import routes as ticket_routes
 from app.tickets import service
-from app.tickets.permissions import access_for, team_roles
+from app.tickets.permissions import TicketAccess, access_for, team_roles
 
 router = APIRouter(prefix="/api/v1", tags=["automation"])
 
@@ -172,3 +179,166 @@ def get_ticket(
     except service.TicketNotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return ticket_routes.detail(db, access_for(db, ticket, caller.user))
+
+
+# ---------- changing tickets, one or many ----------
+#
+# Each item is applied in its own savepoint: a failed item is undone (with the emails it
+# would have sent) and reported, and the others are saved. 200 if any item worked, 422 if
+# none did. At most 100 items per call.
+
+MAX_ITEMS = 100
+
+
+class NewTicket(BaseModel):
+    ticket_type_id: uuid.UUID
+    title: str = Field(max_length=500)
+    answers: dict[str, Any] = {}
+    requester_team_id: uuid.UUID | None = None
+    links: list[str] = Field(default=[], max_length=20)
+
+
+class NewTickets(BaseModel):
+    tickets: list[NewTicket] = Field(min_length=1, max_length=MAX_ITEMS)
+
+
+class AssignItem(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+    assignee: str | None = Field(default=None, max_length=320,
+                                 description="Email of the new assignee; null for the basket.")
+    comment: str = Field(default="", max_length=10_000)
+
+
+class AssignMany(BaseModel):
+    items: list[AssignItem] = Field(min_length=1, max_length=MAX_ITEMS)
+
+
+class UpdateItem(BaseModel):
+    code: str = Field(min_length=3, max_length=20)
+    status: str | None = Field(default=None, max_length=50)
+    comment: str = Field(default="", max_length=10_000)
+    send_back: bool = False
+
+
+class UpdateMany(BaseModel):
+    items: list[UpdateItem] = Field(min_length=1, max_length=MAX_ITEMS)
+
+
+def _error(exc: Exception) -> dict[str, Any]:
+    out: dict[str, Any] = {"detail": str(exc)}
+    if isinstance(exc, service.FieldErrors):
+        out["fields"] = exc.errors
+    return out
+
+
+def _each(db: Session, items: list, action: Callable[[Any], Ticket]) -> JSONResponse:
+    results: list[dict[str, Any]] = []
+    done: dict[int, Ticket] = {}
+    for index, item in enumerate(items):
+        snapshot = pending_snapshot(db)
+        savepoint = db.begin_nested()
+        try:
+            ticket = action(item)
+            savepoint.commit()
+        except (service.TicketError, service.TicketNotFound, service.TicketForbidden) as exc:
+            savepoint.rollback()
+            restore_pending(db, snapshot)
+            results.append({"index": index, "ok": False,
+                            "code": getattr(item, "code", None), "error": _error(exc)})
+            continue
+        done[index] = ticket
+        results.append({"index": index, "ok": True, "code": ticket.code})
+    db.commit()
+    rows = dict(zip(done, api_rows(db, list(done.values())), strict=True)) if done else {}
+    for result in results:
+        if result["ok"]:
+            result["ticket"] = rows[result["index"]]
+    return JSONResponse(status_code=200 if done else 422, content={
+        "saved": len(done), "failed": len(results) - len(done), "results": results})
+
+
+def _locked(db: Session, caller: ApiCaller, code: str) -> TicketAccess:
+    """The ticket, locked for this change (as in the UI), and what the member may do."""
+    ticket = db.scalars(select(Ticket).where(Ticket.code == code.strip().upper())
+                        .with_for_update()).first()
+    if ticket is None:
+        raise service.TicketNotFound(f"There's no ticket {code.strip().upper()}.")
+    access = access_for(db, ticket, caller.user)
+    if not access.can_view:
+        raise service.TicketNotFound(f"There's no ticket {ticket.code} you can work on.")
+    return access
+
+
+@router.post("/tickets")
+def create_tickets(
+    body: NewTicket | NewTickets,
+    caller: ApiCaller = Depends(require_api_member),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> JSONResponse:
+    """File one ticket (`{ticket_type_id, title, answers}`, answered 201 or an error, as in
+    the UI) or many (`{"tickets": [...]}`, answered item by item). The member files them
+    as the requester, for their team (or `requester_team_id`)."""
+
+    def create(item: NewTicket) -> Ticket:
+        return service.create_ticket(
+            db, caller.user, ticket_type_id=item.ticket_type_id, title=item.title,
+            answers=item.answers, requester_team_id=item.requester_team_id,
+            link_codes=item.links)
+
+    if isinstance(body, NewTicket):
+        try:
+            ticket = create(body)
+        except (service.TicketError, service.TicketNotFound, service.TicketForbidden) as exc:
+            db.rollback()
+            raise ticket_routes.http_error(exc) from exc
+        db.commit()
+        return JSONResponse(status_code=201, content=api_rows(db, [ticket])[0])
+    return _each(db, body.tickets, create)
+
+
+@router.post("/tickets/assign")
+def assign_tickets(
+    body: AssignMany,
+    caller: ApiCaller = Depends(require_api_member),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> JSONResponse:
+    """Give each ticket to someone (by email) in its owning team, back to its requester for
+    more information, or to the basket (`"assignee": null`), as the member could in the UI."""
+
+    def assign(item: AssignItem) -> Ticket:
+        access = _locked(db, caller, item.code)
+        target = None
+        if item.assignee is not None:
+            target = db.scalars(select(User).where(
+                User.email == item.assignee.strip().lower())).first()
+            if target is None:
+                raise service.TicketError(f"There's no one called {item.assignee} here.")
+        service.assign(db, access, target.id if target else None, item.comment)
+        return access.ticket
+
+    return _each(db, body.items, assign)
+
+
+@router.post("/tickets/update")
+def update_tickets(
+    body: UpdateMany,
+    caller: ApiCaller = Depends(require_api_member),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+) -> JSONResponse:
+    """For each ticket: change its status (`status`, with `comment` when your company asks
+    for one), comment on it (`comment` alone), or send it back to the team (`send_back`,
+    when it was assigned to the member as its requester)."""
+
+    def update(item: UpdateItem) -> Ticket:
+        access = _locked(db, caller, item.code)
+        if item.send_back:
+            service.send_back(db, access, item.comment)
+        elif item.status:
+            service.change_status(db, access, item.status, item.comment)
+        elif item.comment.strip():
+            service.add_comment(db, access, item.comment)
+        else:
+            raise service.TicketError("Say what to change: status, comment or send_back.")
+        return access.ticket
+
+    return _each(db, body.items, update)
