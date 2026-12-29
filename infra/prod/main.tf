@@ -1,6 +1,6 @@
 # Tessera production (docs/infrastructure.md). Everything that stores customer data is in
 # ca-central-1; us-east-1 holds only CloudFront's certificate and web ACL, which CloudFront
-# requires there and which hold no customer data.
+# requires there and which hold no customer data. DNS is at Cloudflare (edge.tf).
 #
 #   terraform init -backend-config=backend.hcl
 #   terraform plan -var-file=prod.tfvars
@@ -15,6 +15,10 @@ terraform {
     random = {
       source  = "hashicorp/random"
       version = "~> 3.6"
+    }
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.30"
     }
   }
   # bucket, key, region, kms_key_id and use_lockfile come from backend.hcl (see
@@ -37,6 +41,10 @@ provider "aws" {
     tags = { Project = "tessera", ManagedBy = "terraform", Stack = "prod" }
   }
 }
+
+# DNS records at Cloudflare. The token comes from CLOUDFLARE_API_TOKEN (scoped to DNS edit on
+# this one zone; docs/pilot.md), never from a file in the repo.
+provider "cloudflare" {}
 
 data "aws_caller_identity" "current" {}
 data "aws_region" "current" {}

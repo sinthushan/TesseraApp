@@ -1,7 +1,17 @@
 variable "domain" {
   description = "The public site's domain; companies get <slug>.<domain>."
   type        = string
-  default     = "tessera.app"
+  default     = "tesserari.com"
+}
+
+variable "dmarc_policy" {
+  description = "DMARC policy for the whole domain (Google Workspace mail too): none, quarantine or reject. Start with none."
+  type        = string
+  default     = "none"
+  validation {
+    condition     = contains(["none", "quarantine", "reject"], var.dmarc_policy)
+    error_message = "dmarc_policy must be none, quarantine or reject."
+  }
 }
 
 variable "ops_email" {

@@ -8,22 +8,30 @@ Infrastructure details and settings: [infrastructure.md](infrastructure.md).
 
 ## First deploy (once)
 
-You need an AWS account, the domain (`tessera.app`) at a registrar you control, and admin
-credentials for that account in your shell. Nothing below runs automatically.
+You need an AWS account that can use ca-central-1 (CLI profile `tessera-prod`; never the
+us-east-2-only `tessera` project), the domain (`tesserari.com`, registered and DNS-hosted at
+Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
 
 1. **State bucket.** `terraform -chdir=infra/bootstrap init && terraform -chdir=infra/bootstrap apply -var state_bucket_name=tessera-tfstate-<account id>`.
    Copy `infra/prod/backend.hcl.example` to `infra/prod/backend.hcl` and fill in its outputs.
 2. **Settings.** Copy `infra/prod/prod.tfvars.example` to `infra/prod/prod.tfvars`: the
    ops email for alarms, this repository (`owner/name`), and the live Stripe price IDs.
+   **Cloudflare token:** in Cloudflare, My Profile → API Tokens → Create token → "Edit zone
+   DNS" template, limited to the zone `tesserari.com`. Keep it in the macOS Keychain, not a
+   file: `security add-generic-password -a "$USER" -s tessera-cloudflare-api-token -w` (it
+   prompts for the token). Terraform reads it from `CLOUDFLARE_API_TOKEN`:
+   `export CLOUDFLARE_API_TOKEN=$(security find-generic-password -s tessera-cloudflare-api-token -w)`.
 3. **Plan, review, apply.**
    ```bash
    terraform -chdir=infra/prod init -backend-config=backend.hcl
    terraform -chdir=infra/prod plan -var-file=prod.tfvars -out=prod.tfplan
    terraform -chdir=infra/prod apply prod.tfplan
    ```
-   The certificates wait for DNS, so the first apply pauses until step 4 is done; re-run
-   `apply` if it times out.
-4. **Name servers.** Set the registrar's name servers to `terraform output name_servers`.
+   Terraform adds Tessera's DNS records at Cloudflare itself (DNS-only, never proxied) and
+   waits a few minutes for the certificates to validate.
+4. **DNS check.** In Cloudflare's DNS page, Tessera's records are marked "Tessera: …" and
+   show a grey cloud (DNS only). Leave Google Workspace's MX, SPF and DKIM records alone;
+   DMARC is Terraform's (`p=none` until Workspace DKIM and SES DKIM both pass).
 5. **Confirm the alarm email** SNS sends to the ops address.
 6. **The app's database role.** The app doesn't use the RDS master. Start a shell in a task
    (the services are running but failing until step 8; use the migration task):
@@ -52,16 +60,16 @@ credentials for that account in your shell. Nothing below runs automatically.
      settings). Also **request SES production access** for ca-central-1; until then SES
      only sends to verified addresses.
    - `stripe-secret-key`, `stripe-webhook-secret`: a live webhook endpoint at
-     `https://tessera.app/api/billing/webhook` sending `checkout.session.completed`,
+     `https://tesserari.com/api/billing/webhook` sending `checkout.session.completed`,
      `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and
      `invoice.payment_failed`. In the Stripe Dashboard, set the privacy
-     policy and terms URLs to `https://tessera.app/privacy` and `https://tessera.app/terms`.
+     policy and terms URLs to `https://tesserari.com/privacy` and `https://tesserari.com/terms`.
      The pilot itself never calls Stripe; these matter when a company subscribes.
 8. **GitHub.** Create the `production` environment (add yourself as a required reviewer),
    and set the repository variables from `terraform output github_variables`. Then run
    **Actions → Deploy → Run workflow** on `main`. It builds the image, migrates, rolls out the
    app and worker, and publishes the frontend.
-9. **Check.** `https://tessera.app/signup` loads; `https://tessera.app/api/...` reaches the
+9. **Check.** `https://tesserari.com/signup` loads; `https://tesserari.com/api/...` reaches the
    app; the `tessera-worker-silent` alarm goes to OK within 15 minutes.
 
 After that, every release is **Actions → Deploy** on a commit on `main`. A Terraform

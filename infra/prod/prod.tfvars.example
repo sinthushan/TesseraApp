@@ -1,5 +1,5 @@
 # Copy to prod.tfvars (git-ignored), then: terraform -chdir=infra/prod plan -var-file=prod.tfvars
-domain            = "tessera.app"
+domain            = "tesserari.com"
 ops_email         = "ops@example.com" # alarm emails; confirm the subscription after apply
 github_repository = "owner/repo"      # whose "production" environment may deploy
 
