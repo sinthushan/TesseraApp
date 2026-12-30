@@ -1,26 +1,13 @@
-"""Tessera staff commands for pilot companies.
+"""Tessera staff commands for pilot companies (usage: app/pilot/cli.py).
 
-    python -m app.pilot create --name "Acme" --slug acme --admin-email ada@acme.com \\
-        --admin-name "Ada Lovelace" --until 2027-04-30
-    python -m app.pilot extend acme --until 2027-06-30
-    python -m app.pilot end acme
-    python -m app.pilot list
-    python -m app.pilot report acme [--from 2027-01-04] [--to 2027-02-28] > baseline.md
+In production, run them from your machine with ``python -m app.pilot.remote`` (docs/pilot.md).
 """
 
-import argparse
 import sys
-from datetime import date
 
 from app.core.config import get_settings
 from app.pilot import service
-
-
-def _date(text: str) -> date:
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError("use a date like 2027-04-30") from None
+from app.pilot.cli import build_parser
 
 
 def _until(tenant) -> str:
@@ -29,25 +16,7 @@ def _until(tenant) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python -m app.pilot", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command", required=True)
-    create = commands.add_parser("create", help="create a company on a free pilot")
-    create.add_argument("--name", required=True)
-    create.add_argument("--slug", required=True, help="its address: <slug>.<TESSERA_BASE_DOMAIN>")
-    create.add_argument("--admin-email", required=True, help="its founding company admin")
-    create.add_argument("--admin-name", required=True)
-    create.add_argument("--until", required=True, type=_date, help="last day of the pilot")
-    extend = commands.add_parser("extend", help="change a pilot's last day")
-    extend.add_argument("slug")
-    extend.add_argument("--until", required=True, type=_date)
-    end = commands.add_parser("end", help="end a pilot now")
-    end.add_argument("slug")
-    commands.add_parser("list", help="list pilot companies")
-    report = commands.add_parser("report", help="the pilot's baseline metrics, as Markdown")
-    report.add_argument("slug")
-    report.add_argument("--from", dest="start", type=_date, help="default: sign-up day")
-    report.add_argument("--to", dest="end", type=_date, help="default: today (inclusive)")
+    parser = build_parser()
     args = parser.parse_args(argv)
 
     try:
@@ -66,7 +35,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "report":
             print(service.baseline_report(args.slug, args.start, args.end))
         else:
-            for tenant in service.pilots():
+            pilots = service.pilots()
+            if not pilots:
+                print("No pilot companies yet.")
+            for tenant in pilots:
                 state = "ended" if service.pilot_ended(tenant) else "running"
                 print(f"{tenant.slug}\t{tenant.name}\tuntil {_until(tenant)}\t{state}")
     except service.PilotError as exc:

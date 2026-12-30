@@ -77,16 +77,28 @@ change to the task settings (`infra/prod/ecs.tf`) goes live with the next deploy
 
 ## Running a pilot company
 
-All commands run in a task (`aws ecs execute-command … --command "python -m app.pilot …"`)
-or anywhere with production's `TESSERA_*` settings.
+Run them from your machine, in `backend/` with its dev environment (`pip install -e
+".[dev]"`) and signed in (`aws login --profile tessera-prod`). `python -m app.pilot.remote`
+checks the arguments, then runs `python -m app.pilot …` as a one-off task from the live
+`tessera-migrate` task definition in production's private network, waits, and prints its
+output (also kept in CloudWatch `/tessera/migrate`). It refuses any profile outside
+ca-central-1, and asks before `create`, `extend` and `end` (skip with `--yes`). Company
+names and emails go only from your machine to AWS in Canada.
+
+```bash
+cd backend && export AWS_PROFILE=tessera-prod
+```
 
 | Step | Command |
 |---|---|
-| Create the company, free until a day (inclusive, Toronto time). Its admin gets the "company is ready" email. | `python -m app.pilot create --name "Acme" --slug acme --admin-email ada@acme.com --admin-name "Ada" --until 2027-04-30` |
-| See every pilot and its state | `python -m app.pilot list` |
-| Give it more time | `python -m app.pilot extend acme --until 2027-05-31` |
-| End it now | `python -m app.pilot end acme` |
-| The baseline write-up (Markdown) | `python -m app.pilot report acme [--from 2027-02-01] [--to 2027-04-30]` |
+| Create the company, free until a day (inclusive, Toronto time). Its admin gets the "company is ready" email. | `python -m app.pilot.remote create --name "Acme" --slug acme --admin-email ada@acme.com --admin-name "Ada" --until 2027-04-30` |
+| See every pilot and its state | `python -m app.pilot.remote list` |
+| Give it more time | `python -m app.pilot.remote extend acme --until 2027-05-31` |
+| End it now | `python -m app.pilot.remote end acme` |
+| The baseline write-up (Markdown) | `python -m app.pilot.remote report acme [--from 2027-02-01] [--to 2027-04-30] > baseline.md` |
+
+Until SES production access is approved, SES only delivers to verified addresses, so the
+admin's email must be one (SES → Identities).
 
 While the pilot runs:
 - Admins are emailed 14 and 3 days before the end, and on the day it ends.
@@ -107,7 +119,7 @@ While the pilot runs:
 
 ## The baseline metrics
 
-`python -m app.pilot report <slug>` prints, for the period:
+`python -m app.pilot.remote report <slug>` prints, for the period:
 
 | Metric | What it measures | Where else |
 |---|---|---|
