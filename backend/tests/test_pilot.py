@@ -190,3 +190,10 @@ def test_only_company_admins_subscribe(pilot, checkout):
     assert pilot.as_user(f"max@{slug}.example").post(
         "/api/admin/billing/subscribe").status_code == 403
     assert checkout == []
+
+
+def test_list_says_when_there_are_no_pilots(monkeypatch, capsys):
+    monkeypatch.setattr("app.pilot.service.pilots", lambda: [])
+
+    assert pilot_command(["list"]) == 0
+    assert capsys.readouterr().out == "No pilot companies yet.\n"

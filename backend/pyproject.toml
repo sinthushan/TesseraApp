@@ -27,6 +27,7 @@ dev = [
     "testcontainers[postgres]>=4.9",
     "ruff>=0.8",
     "mypy>=1.13",
+    "botocore[crt]>=1.35",  # `aws login` credentials for python -m app.pilot.remote
 ]
 
 [build-system]
