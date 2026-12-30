@@ -1,10 +1,13 @@
 from functools import lru_cache
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_SECRET_KEY = "dev-only-insecure-secret-change-me"  # noqa: S105 (refused in production)
+# AWS Secrets Manager can't hold an empty value, so a secret that isn't configured yet (Stripe
+# during a pilot, SMTP before SES is set up) holds this instead; it reads as not set.
+UNSET = "unset"
 
 
 class Settings(BaseSettings):
@@ -63,6 +66,19 @@ class Settings(BaseSettings):
     # Customer Portal configuration with subscription updates disabled (seats are Tessera's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""
+
+    @field_validator(
+        "smtp_username",
+        "smtp_password",
+        "stripe_secret_key",
+        "stripe_webhook_secret",
+        mode="before",
+    )
+    @classmethod
+    def _unset_means_not_configured(cls, value: object) -> object:
+        if isinstance(value, str) and value.strip().lower() == UNSET:
+            return ""
+        return value
 
     @model_validator(mode="after")
     def _refuse_unsafe_production_config(self) -> "Settings":

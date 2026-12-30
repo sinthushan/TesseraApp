@@ -60,6 +60,35 @@ def test_full_signup_flow_returns_checkout_url(client, outbox, monkeypatch):
     assert captured["email_domain"] == email.split("@")[1]
 
 
+def test_checkout_is_refused_before_reserving_when_stripe_is_not_set_up(
+    client, outbox, monkeypatch
+):
+    from app.core.config import Settings, get_settings
+
+    def no_checkout(**kwargs):
+        raise AssertionError("Stripe must not be called")
+
+    monkeypatch.setattr("app.public.signup.create_checkout_session", no_checkout)
+    email, slug = _unique_email(), f"co-{uuid.uuid4().hex[:6]}"
+    client.post("/api/signup/start", json={"email": email}, headers=PUBLIC)
+    token = client.post(
+        "/api/signup/verify", json={"email": email, "code": _code_from(outbox)}, headers=PUBLIC
+    ).json()["signup_token"]
+    # What production holds before Stripe is set up; "unset" reads as not configured.
+    settings = Settings(**{**get_settings().model_dump(), "stripe_secret_key": "unset"})
+    monkeypatch.setattr("app.public.signup.get_settings", lambda: settings)
+    resp = client.post(
+        "/api/signup/checkout",
+        json={"signup_token": token, "company_name": "Co", "slug": slug, "admin_name": "F"},
+        headers=PUBLIC,
+    )
+
+    assert resp.status_code == 503
+    assert "isn't open yet" in resp.json()["detail"]
+    available = client.get(f"/api/signup/slug-available?slug={slug}", headers=PUBLIC)
+    assert available.json()["available"] is True  # nothing was reserved
+
+
 def test_free_email_is_rejected(client, outbox):
     resp = client.post("/api/signup/start", json={"email": "someone@gmail.com"}, headers=PUBLIC)
     assert resp.status_code == 400

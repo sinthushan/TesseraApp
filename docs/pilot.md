@@ -40,6 +40,10 @@ Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
    To change the app's password later, change the secret and deploy.
 7. **Secrets.** Set each `tessera/*` secret in Secrets Manager (the list and formats are in
    `infra/prod/secrets.tf`):
+   Every secret needs a value before any task can start, and Secrets Manager can't store an
+   empty one: put `unset` in any not set up yet (Stripe during the pilot, SMTP until SES is
+   ready). The app reads `unset` as not configured: sign-up says it isn't open yet, and
+   email fails (and alarms) until SMTP is set.
    - `database-url` and `secret-key`: generate them straight into Secrets Manager, so no one
      sees either value (a random 32-byte password, and a 48-byte key):
      ```bash
