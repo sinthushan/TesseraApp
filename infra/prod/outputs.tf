@@ -1,10 +1,5 @@
-# After apply: set the registrar's name servers, then copy the rest into the repository's
+# After apply: copy these into the repository's
 # Actions variables (Settings → Secrets and variables → Actions → Variables) for deploy.yml.
-
-output "name_servers" {
-  description = "Set these at the domain's registrar."
-  value       = aws_route53_zone.main.name_servers
-}
 
 output "github_variables" {
   description = "Repository variables read by .github/workflows/deploy.yml."

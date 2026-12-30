@@ -27,7 +27,7 @@ the edge to Canada without being stored.
 | Email | SES (SMTP interface) in ca-central-1 | `TESSERA_EMAIL_BACKEND=smtp`, SMTP credentials from Secrets Manager. Verify the sending domain with DKIM. |
 | Files | S3, SSE-KMS, private bucket (`tessera-files-<account>`), scanned by GuardDuty Malware Protection | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
 | Secrets | Secrets Manager + KMS | `tessera/*`: `TESSERA_SECRET_KEY`, the database URL (the app's own `tessera_app` role; RDS manages and rotates the master separately), Stripe keys, SMTP credentials. Created empty by Terraform and set by hand, so values never reach Terraform state. A customer-managed KMS key (`alias/tessera-secrets`) encrypts each company's SSO client secret (envelope encryption, `app/core/crypto.py`). |
-| DNS / TLS | Route 53, ACM wildcard certs | `tessera.app` (public site) and `*.tessera.app` (one subdomain per company). CloudFront's certificate is in us-east-1 (required), the ALB's in ca-central-1. SES: DKIM, MAIL FROM `mail.tessera.app`, DMARC. |
+| DNS / TLS | Cloudflare DNS, ACM wildcard certs | `tesserari.com` (public site) and `*.tesserari.com` (one subdomain per company), registered at Cloudflare, whose registrar requires its DNS. Terraform adds only Tessera's records (`edge.tf`), all DNS-only: Cloudflare's proxy would put requests, ticket content included, through Cloudflare's network. DNS holds no customer data. CloudFront's certificate is in us-east-1 (required), the ALB's in ca-central-1. SES: DKIM, MAIL FROM `mail.tesserari.com`; one DMARC record for the domain, shared with Google Workspace mail, starting at `p=none`. |
 | Monitoring | CloudWatch (logs kept 90 days, KMS-encrypted) + SNS email | Alarms: `worker_error` lines, failed ticket emails, overdue scans, no worker heartbeat for 15 minutes, API 5xx and health, database storage and CPU ([pilot.md](pilot.md#alarms)). |
 
 ## Production settings
@@ -36,8 +36,8 @@ the edge to Canada without being stored.
 |---|---|
 | `TESSERA_ENVIRONMENT` | `production`. The app refuses to start if the secret key is the dev default, `secure_cookies` is off, no KMS key is set, or file storage isn't S3. |
 | `TESSERA_SECURE_COOKIES` | `true` |
-| `TESSERA_BASE_DOMAIN` | `tessera.app` |
-| `TESSERA_PUBLIC_BASE_URL` | `https://tessera.app` |
+| `TESSERA_BASE_DOMAIN` | `tesserari.com` |
+| `TESSERA_PUBLIC_BASE_URL` | `https://tesserari.com` |
 | `TESSERA_DATABASE_URL` | RDS endpoint, `sslmode=require` |
 | `TESSERA_STRIPE_*` | Live keys, the per-seat price ID, the API key price ID (`TESSERA_STRIPE_API_KEY_PRICE_ID`, CA$50 monthly, licensed, tax exclusive, on the same product as seats) and the portal configuration ID |
 | `TESSERA_API_CALLS_PER_MINUTE` | `600` (default). Automation API calls allowed per company per minute, across all its keys and app servers. |
@@ -58,7 +58,8 @@ the edge to Canada without being stored.
 - **Legal pages are drafts.** `/privacy` and `/terms` are published, marked as drafts, with
   open choices as `[Decide: …]`. Have them reviewed, then set both URLs in the Stripe
   Dashboard.
-- **DNSSEC** for the Route 53 zone, once the registrar is set.
+- **DNSSEC** at Cloudflare (one switch in its DNS settings), and **DMARC** raised to
+  `quarantine` (`dmarc_policy`) once Google Workspace and SES both sign with DKIM.
 - **One NAT gateway.** If its zone fails, tasks lose outbound access (Stripe, SES, identity
   providers) until it's back; add a second for production beyond the pilot.
 

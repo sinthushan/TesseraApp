@@ -1,4 +1,4 @@
-# How requests arrive: Route 53 → CloudFront (with WAF) → either the frontend bucket or, for
+# How requests arrive: Cloudflare DNS → CloudFront (with WAF) → either the frontend bucket or, for
 # /api/*, the load balancer in ca-central-1. CloudFront never caches /api/* and forwards every
 # header, Host included, so the app still sees which company's subdomain was asked for. The
 # load balancer only answers CloudFront: its security group admits only CloudFront's
@@ -435,108 +435,114 @@ resource "aws_acm_certificate" "alb" {
   }
 }
 
-locals {
-  # The apex and the wildcard, in both regions, validate with the same DNS record.
-  validation_records = {
-    for dvo in concat(tolist(aws_acm_certificate.cdn.domain_validation_options), tolist(aws_acm_certificate.alb.domain_validation_options)) :
-    dvo.resource_record_name => { type = dvo.resource_record_type, value = dvo.resource_record_value }...
+# DNS for the domain is at Cloudflare (its registrar requires Cloudflare DNS). Terraform only
+# adds Tessera's records and never touches others (Google Workspace's MX, SPF and DKIM).
+# Every record is DNS-only: with Cloudflare's proxy on, requests (ticket content included)
+# would pass through Cloudflare before reaching CloudFront and Canada.
+data "cloudflare_zone" "main" {
+  filter = {
+    name = var.domain
   }
 }
 
-resource "aws_route53_record" "validation" {
-  for_each        = local.validation_records
-  zone_id         = aws_route53_zone.main.zone_id
-  name            = each.key
-  type            = each.value[0].type
-  records         = [each.value[0].value]
-  ttl             = 300
-  allow_overwrite = true
+locals {
+  zone_id = data.cloudflare_zone.main.zone_id
+  # ACM uses one validation record per domain within an account: the apex and the wildcard
+  # share it, in both Regions. It's created once, from CloudFront's certificate.
+  validation = one([for dvo in aws_acm_certificate.cdn.domain_validation_options : dvo if dvo.domain_name == var.domain])
+}
+
+resource "cloudflare_dns_record" "validation" {
+  zone_id = local.zone_id
+  name    = trimsuffix(local.validation.resource_record_name, ".")
+  type    = local.validation.resource_record_type
+  content = trimsuffix(local.validation.resource_record_value, ".")
+  ttl     = 1 # automatic
+  proxied = false
+  comment = "Tessera: ACM certificate validation"
 }
 
 resource "aws_acm_certificate_validation" "cdn" {
   provider                = aws.us_east_1
   certificate_arn         = aws_acm_certificate.cdn.arn
-  validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
+  validation_record_fqdns = [cloudflare_dns_record.validation.name]
 }
 
 resource "aws_acm_certificate_validation" "alb" {
   certificate_arn         = aws_acm_certificate.alb.arn
-  validation_record_fqdns = [for r in aws_route53_record.validation : r.fqdn]
-}
-
-# --- DNS ---
-
-resource "aws_route53_zone" "main" {
-  #checkov:skip=CKV2_AWS_38:DNSSEC signing is a follow-up once the registrar is set (docs/infrastructure.md).
-  #checkov:skip=CKV2_AWS_39:Query logging must go to us-east-1; DNS queries carry no customer data.
-  name = var.domain
-}
-
-resource "aws_route53_record" "site" {
-  for_each = toset(["A", "AAAA"])
-  zone_id  = aws_route53_zone.main.zone_id
-  name     = var.domain
-  type     = each.key
-  alias {
-    name                   = aws_cloudfront_distribution.main.domain_name
-    zone_id                = aws_cloudfront_distribution.main.hosted_zone_id
-    evaluate_target_health = false
+  validation_record_fqdns = [cloudflare_dns_record.validation.name]
+  lifecycle {
+    precondition {
+      condition = alltrue([for dvo in aws_acm_certificate.alb.domain_validation_options :
+      trimsuffix(dvo.resource_record_name, ".") == cloudflare_dns_record.validation.name])
+      error_message = "The load balancer's certificate asks for a different validation record than CloudFront's; add a record for it in edge.tf."
+    }
   }
 }
 
-resource "aws_route53_record" "companies" {
-  for_each = toset(["A", "AAAA"])
-  zone_id  = aws_route53_zone.main.zone_id
-  name     = "*.${var.domain}"
-  type     = each.key
-  alias {
-    name                   = aws_cloudfront_distribution.main.domain_name
-    zone_id                = aws_cloudfront_distribution.main.hosted_zone_id
-    evaluate_target_health = false
-  }
+# --- the site and each company's subdomain → CloudFront ---
+
+resource "cloudflare_dns_record" "site" {
+  for_each = toset([var.domain, "*.${var.domain}"]) # Cloudflare flattens the apex CNAME
+  zone_id  = local.zone_id
+  name     = each.key
+  type     = "CNAME"
+  content  = aws_cloudfront_distribution.main.domain_name
+  ttl      = 1
+  proxied  = false
+  comment  = "Tessera: CloudFront"
 }
 
-# --- email: SES in ca-central-1, DKIM-signed, custom MAIL FROM, DMARC ---
+# --- email: SES in ca-central-1, DKIM-signed, MAIL FROM on a subdomain, DMARC ---
 
 resource "aws_sesv2_email_identity" "domain" {
   email_identity = var.domain
 }
 
-resource "aws_route53_record" "dkim" {
+resource "cloudflare_dns_record" "dkim" {
   count   = 3
-  zone_id = aws_route53_zone.main.zone_id
+  zone_id = local.zone_id
   name    = "${aws_sesv2_email_identity.domain.dkim_signing_attributes[0].tokens[count.index]}._domainkey.${var.domain}"
   type    = "CNAME"
-  ttl     = 1800
-  records = ["${aws_sesv2_email_identity.domain.dkim_signing_attributes[0].tokens[count.index]}.dkim.amazonses.com"]
+  content = "${aws_sesv2_email_identity.domain.dkim_signing_attributes[0].tokens[count.index]}.dkim.amazonses.com"
+  ttl     = 1
+  proxied = false
+  comment = "Tessera: SES DKIM"
 }
 
+# MAIL FROM is a subdomain, so the main domain's MX and SPF stay Google Workspace's.
 resource "aws_sesv2_email_identity_mail_from_attributes" "domain" {
   email_identity         = aws_sesv2_email_identity.domain.email_identity
   mail_from_domain       = "mail.${var.domain}"
   behavior_on_mx_failure = "USE_DEFAULT_VALUE"
 }
 
-resource "aws_route53_record" "mail_from_mx" {
-  zone_id = aws_route53_zone.main.zone_id
-  name    = "mail.${var.domain}"
-  type    = "MX"
-  ttl     = 1800
-  records = ["10 feedback-smtp.${local.region}.amazonses.com"]
+resource "cloudflare_dns_record" "mail_from_mx" {
+  zone_id  = local.zone_id
+  name     = "mail.${var.domain}"
+  type     = "MX"
+  content  = "feedback-smtp.${local.region}.amazonses.com"
+  priority = 10
+  ttl      = 1
+  comment  = "Tessera: SES MAIL FROM"
 }
 
-resource "aws_route53_record" "mail_from_spf" {
-  zone_id = aws_route53_zone.main.zone_id
+resource "cloudflare_dns_record" "mail_from_spf" {
+  zone_id = local.zone_id
   name    = "mail.${var.domain}"
   type    = "TXT"
-  ttl     = 1800
-  records = ["v=spf1 include:amazonses.com ~all"]
+  content = "\"v=spf1 include:amazonses.com ~all\""
+  ttl     = 1
+  comment = "Tessera: SES MAIL FROM SPF"
 }
 
-resource "aws_route53_record" "dmarc" {
-  zone_id = aws_route53_zone.main.zone_id
+# One DMARC record governs the whole domain, Google Workspace mail included. It starts at
+# p=none (report only); raise it to quarantine once Workspace DKIM and SES DKIM both pass.
+resource "cloudflare_dns_record" "dmarc" {
+  zone_id = local.zone_id
   name    = "_dmarc.${var.domain}"
   type    = "TXT"
-  ttl     = 1800
-  records = ["v=DMARC1; p=quarantine; adkim=s; aspf=r"]
+  content = "\"v=DMARC1; p=${var.dmarc_policy}; rua=mailto:${var.ops_email}\""
+  ttl     = 1
+  comment = "Tessera: DMARC (also covers Google Workspace mail)"
 }

@@ -1,7 +1,7 @@
 # Tessera automation API
 
 Scripts can file, read, assign and update a team's tickets. The full reference, generated
-from the code, is at `https://<your-company>.tessera.app/api/v1/docs`.
+from the code, is at `https://<your-company>.tesserari.com/api/v1/docs`.
 
 ## Getting a key
 
@@ -23,7 +23,7 @@ team's keys (name, first characters, last used), never the secret.
 Every call names the member of the key's team it acts as:
 
 ```bash
-curl https://acme.tessera.app/api/v1/tickets?state=open \
+curl https://acme.tesserari.com/api/v1/tickets?state=open \
   -H "Authorization: Bearer $TESSERA_KEY" \
   -H "Tessera-Act-As: max@acme.example"
 ```

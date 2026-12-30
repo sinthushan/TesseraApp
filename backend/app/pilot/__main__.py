@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create", help="create a company on a free pilot")
     create.add_argument("--name", required=True)
-    create.add_argument("--slug", required=True, help="its address: <slug>.tessera.app")
+    create.add_argument("--slug", required=True, help="its address: <slug>.<TESSERA_BASE_DOMAIN>")
     create.add_argument("--admin-email", required=True, help="its founding company admin")
     create.add_argument("--admin-name", required=True)
     create.add_argument("--until", required=True, type=_date, help="last day of the pilot")
