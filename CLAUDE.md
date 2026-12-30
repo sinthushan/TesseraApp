@@ -4,7 +4,8 @@
 
 - Tessera's customer data must stay in Canada: AWS `ca-central-1`, as the PRD, `docs/infrastructure.md` and the public Data locations page promise. Its only us-east-1 resources are CloudFront's certificate and web ACL (`infra/prod`), which hold no customer data.
 - The AWS project behind the `tessera` CLI profile is a new-experience project locked to **us-east-2**, so it cannot host Tessera. Never deploy Tessera, or run `terraform plan`/`apply` for `infra/`, against that project. If asked to, stop and explain why.
-- Production needs an AWS account that can use ca-central-1 (see `docs/pilot.md`, "First deploy"), and the user's explicit go-ahead before any plan or apply.
+- Production runs in the account behind the `tessera-prod` CLI profile (account ending 9439, ca-central-1). Get the user's explicit go-ahead before any plan or apply, and follow `docs/pilot.md`, "First deploy".
+- That account is the **management account** of its organization, whose root carries AWS-managed SCPs, including a Region floor that denies every Region except us-east-1, us-east-2 and us-west-2. SCPs never apply to a management account, which is the only reason ca-central-1 works. Keep Tessera in that account: never move it into a member account of this organization. The IAM policy simulator reports `explicitDeny` for ca-central-1 actions there, a false positive (it evaluates the SCPs anyway).
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience
