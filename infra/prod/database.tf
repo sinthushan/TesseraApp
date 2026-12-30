@@ -1,7 +1,12 @@
 # PostgreSQL 16, Multi-AZ, encrypted, never publicly reachable. RDS keeps the master password
 # in Secrets Manager itself (it never enters Terraform state) and rotates it. The app connects
-# as its own role, tessera_app, created once by hand (docs/pilot.md, "First deploy"), with its
-# URL in the tessera/database-url secret, so master rotation never interrupts the app.
+# as its own role, tessera_app, whose URL is in the tessera/database-url secret; each deploy's
+# tessera-dbsetup task (ecs.tf) creates the role or resets its password to match. Master
+# rotation never interrupts the app.
+
+locals {
+  master_secret_arn = aws_db_instance.main.master_user_secret[0].secret_arn
+}
 
 resource "aws_db_subnet_group" "main" {
   name       = local.name

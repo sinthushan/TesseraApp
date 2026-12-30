@@ -39,7 +39,7 @@ resource "aws_ecs_cluster" "main" {
 
 resource "aws_cloudwatch_log_group" "service" {
   #checkov:skip=CKV_AWS_338:Kept 90 days on purpose (docs/infrastructure.md): logs hold IPs and email addresses.
-  for_each          = toset(["app", "worker", "migrate"])
+  for_each          = toset(["app", "worker", "dbsetup", "migrate"])
   name              = "/tessera/${each.key}"
   retention_in_days = 90
   kms_key_id        = aws_kms_key.data.arn
@@ -158,6 +158,43 @@ resource "aws_ecs_task_definition" "worker" {
       }
     }
   })])
+}
+
+# Makes the app's database role match tessera/database-url (app/core/dbsetup.py), as the
+# master. It gets only the two secrets it needs, has no task role (it calls no AWS API), and
+# its execution role is the only one that can read the master password (iam.tf).
+resource "aws_ecs_task_definition" "dbsetup" {
+  family                   = "${local.name}-dbsetup"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = 256
+  memory                   = 512
+  execution_role_arn       = aws_iam_role.dbsetup_execution.arn
+  skip_destroy             = true
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+  container_definitions = jsonencode([{
+    name                   = "dbsetup"
+    essential              = true
+    image                  = local.image
+    command                = ["python", "-m", "app.core.dbsetup"]
+    readonlyRootFilesystem = true
+    environment            = [{ name = "TESSERA_DB_MASTER_USER", value = aws_db_instance.main.username }]
+    secrets = [
+      { name = "TESSERA_DATABASE_URL", valueFrom = aws_secretsmanager_secret.app["database-url"].arn },
+      { name = "TESSERA_DB_MASTER_PASSWORD", valueFrom = "${local.master_secret_arn}:password::" },
+    ]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.service["dbsetup"].name
+        awslogs-region        = local.region
+        awslogs-stream-prefix = "dbsetup"
+      }
+    }
+  }])
 }
 
 resource "aws_ecs_task_definition" "migrate" {

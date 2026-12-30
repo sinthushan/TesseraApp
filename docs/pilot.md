@@ -33,29 +33,23 @@ Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
    show a grey cloud (DNS only). Leave Google Workspace's MX, SPF and DKIM records alone;
    DMARC is Terraform's (`p=none` until Workspace DKIM and SES DKIM both pass).
 5. **Confirm the alarm email** SNS sends to the ops address.
-6. **The app's database role.** The app doesn't use the RDS master. Start a shell in a task
-   (the services are running but failing until step 8; use the migration task):
-   ```bash
-   aws ecs run-task --cluster tessera --task-definition tessera-migrate --enable-execute-command \
-     --launch-type FARGATE --overrides '{"containerOverrides":[{"name":"migrate","command":["sleep","900"]}]}' \
-     --network-configuration "awsvpcConfiguration={subnets=[<private subnets>],securityGroups=[<task sg>]}"
-   aws ecs execute-command --cluster tessera --task <task id> --container migrate --interactive --command "python"
-   ```
-   Then, with the master password from the secret `terraform output database_master_secret_arn`
-   names:
-   ```python
-   import psycopg
-   with psycopg.connect(host="<database_endpoint>", dbname="tessera", user="tessera_admin",
-                        password="<master password>", sslmode="require", autocommit=True) as c:
-       c.execute("CREATE ROLE tessera_app LOGIN PASSWORD '<new password>'")
-       c.execute("GRANT ALL ON DATABASE tessera TO tessera_app")
-       c.execute("ALTER SCHEMA public OWNER TO tessera_app")
-   ```
-   Stop the task when done.
+6. **The app's database role is automatic.** The app never uses the RDS master. Each deploy
+   first runs the one-off `tessera-dbsetup` task (`app/core/dbsetup.py`): as the master, it
+   creates the role named in `tessera/database-url` or resets its password to the one there,
+   and gives it the database. Only that task's execution role can read the master password.
+   To change the app's password later, change the secret and deploy.
 7. **Secrets.** Set each `tessera/*` secret in Secrets Manager (the list and formats are in
    `infra/prod/secrets.tf`):
-   - `database-url`: `postgresql+psycopg://tessera_app:<password>@<database_endpoint>/tessera?sslmode=require`
-   - `secret-key`: `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+   - `database-url` and `secret-key`: generate them straight into Secrets Manager, so no one
+     sees either value (a random 32-byte password, and a 48-byte key):
+     ```bash
+     cd infra/prod && export AWS_PROFILE=tessera-prod
+     endpoint=$(terraform output -raw database_endpoint)
+     aws secretsmanager put-secret-value --secret-id tessera/database-url --secret-string \
+       "postgresql+psycopg://tessera_app:$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')@$endpoint/tessera?sslmode=require" >/dev/null
+     aws secretsmanager put-secret-value --secret-id tessera/secret-key --secret-string \
+       "$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')" >/dev/null
+     ```
    - `smtp-username`, `smtp-password`: create SES SMTP credentials (SES console → SMTP
      settings). Also **request SES production access** for ca-central-1; until then SES
      only sends to verified addresses.
@@ -67,8 +61,8 @@ Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
      The pilot itself never calls Stripe; these matter when a company subscribes.
 8. **GitHub.** Create the `production` environment (add yourself as a required reviewer),
    and set the repository variables from `terraform output github_variables`. Then run
-   **Actions → Deploy → Run workflow** on `main`. It builds the image, migrates, rolls out the
-   app and worker, and publishes the frontend.
+   **Actions → Deploy → Run workflow** on `main`. It builds the image, sets up the database role,
+   migrates, rolls out the app and worker, and publishes the frontend.
 9. **Check.** `https://tesserari.com/signup` loads; `https://tesserari.com/api/...` reaches the
    app; the `tessera-worker-silent` alarm goes to OK within 15 minutes.
 

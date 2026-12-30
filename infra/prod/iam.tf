@@ -49,6 +49,40 @@ resource "aws_iam_role_policy" "execution_secrets" {
   })
 }
 
+# --- database setup's execution role: the only one that may read the RDS master password ---
+# The one-off tessera-dbsetup task (ecs.tf) runs before migrations in each deploy. The app's
+# and worker's execution role can't read the master secret, so neither can they.
+
+resource "aws_iam_role" "dbsetup_execution" {
+  name               = "${local.name}-dbsetup-execution"
+  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "dbsetup_execution" {
+  role       = aws_iam_role.dbsetup_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+resource "aws_iam_role_policy" "dbsetup_execution_secrets" {
+  role = aws_iam_role.dbsetup_execution.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = "secretsmanager:GetSecretValue"
+        Resource = [local.master_secret_arn, aws_secretsmanager_secret.app["database-url"].arn]
+      },
+      {
+        Effect    = "Allow"
+        Action    = "kms:Decrypt"
+        Resource  = aws_kms_key.data.arn
+        Condition = { StringEquals = { "kms:ViaService" = ["secretsmanager.${local.region}.amazonaws.com", "ecr.${local.region}.amazonaws.com"] } }
+      },
+    ]
+  })
+}
+
 # --- task role: the app and worker ---
 
 resource "aws_iam_role" "task" {
@@ -157,10 +191,10 @@ resource "aws_iam_role_policy" "deploy" {
         Resource = "*"
       },
       {
-        Sid      = "RunMigrations"
+        Sid      = "RunSetupAndMigrations"
         Effect   = "Allow"
         Action   = "ecs:RunTask"
-        Resource = "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.migrate.family}:*"
+        Resource = [for td in [aws_ecs_task_definition.dbsetup, aws_ecs_task_definition.migrate] : "arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${td.family}:*"]
       },
       {
         Sid      = "WatchTasks"
@@ -178,7 +212,7 @@ resource "aws_iam_role_policy" "deploy" {
         Sid       = "PassTaskRoles"
         Effect    = "Allow"
         Action    = "iam:PassRole"
-        Resource  = [aws_iam_role.execution.arn, aws_iam_role.task.arn]
+        Resource  = [aws_iam_role.execution.arn, aws_iam_role.dbsetup_execution.arn, aws_iam_role.task.arn]
         Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
       },
       {
