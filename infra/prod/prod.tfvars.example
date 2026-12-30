@@ -2,6 +2,9 @@
 domain            = "tesserari.com"
 ops_email         = "ops@example.com" # alarm emails; confirm the subscription after apply
 github_repository = "owner/repo"      # whose "production" environment may deploy
+# If GitHub uses immutable OIDC subjects for the repository (sub_claim_prefix from
+# `gh api repos/owner/repo/actions/oidc/customization/sub`):
+# github_oidc_subject = "repo:owner@123/repo@456"
 
 # Live Stripe prices (CA$100 per seat, CA$50 per API key) and portal configuration.
 stripe_price_id                = ""

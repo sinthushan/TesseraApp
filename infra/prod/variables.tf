@@ -24,6 +24,21 @@ variable "github_repository" {
   type        = string
 }
 
+variable "github_oidc_subject" {
+  description = <<-EOT
+    How GitHub names the repository in its OIDC tokens, before ":environment:...". Repositories
+    using GitHub's immutable subjects add the numeric IDs: "repo:owner@<owner id>/name@<repo id>";
+    see `gh api repos/<owner>/<name>/actions/oidc/customization/sub` (sub_claim_prefix). Null
+    means the name-only form, "repo:<github_repository>".
+  EOT
+  type        = string
+  default     = null
+  validation {
+    condition     = var.github_oidc_subject == null || can(regex("^repo:[^:]+$", var.github_oidc_subject))
+    error_message = "github_oidc_subject must look like repo:owner@123/name@456 (no environment part)."
+  }
+}
+
 variable "app_count" {
   description = "API tasks behind the load balancer (two, one per availability zone)."
   type        = number
