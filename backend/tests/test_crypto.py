@@ -126,6 +126,20 @@ def test_production_refuses_local_file_storage():
                  kms_key_id="alias/k", storage_backend="local")
 
 
+@pytest.mark.parametrize("placeholder", ["unset", " UNSET "])
+def test_a_placeholder_secret_reads_as_not_configured(placeholder):
+    """Secrets Manager can't store "", so secrets not set up yet hold "unset" (docs/pilot.md)."""
+    s = Settings(
+        stripe_secret_key=placeholder,
+        stripe_webhook_secret=placeholder,
+        smtp_username=placeholder,
+        smtp_password=placeholder,
+    )
+    assert (s.stripe_secret_key, s.stripe_webhook_secret) == ("", "")
+    assert not s.smtp_username and not s.smtp_password  # so email.py won't try to log in
+    assert Settings(stripe_secret_key="sk_live_real").stripe_secret_key == "sk_live_real"
+
+
 def test_calls_match_the_real_kms_api(monkeypatch):
     """botocore's Stubber validates every call against AWS's KMS API model (no network)."""
     import boto3

@@ -165,6 +165,11 @@ def checkout(body: CheckoutRequest) -> dict[str, str]:
             status_code=400, detail="Your sign-up session expired. Please start again."
         ) from exc
     email: str = payload["email"]
+    if not get_settings().stripe_secret_key:  # e.g. during the pilot: nothing is reserved
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Self-serve sign-up isn't open yet. Please contact us to get started.",
+        )
 
     try:
         with PublicSession.begin() as session:
