@@ -64,7 +64,9 @@ Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
      policy and terms URLs to `https://tesserari.com/privacy` and `https://tesserari.com/terms`.
      The pilot itself never calls Stripe; these matter when a company subscribes.
 8. **GitHub.** Create the `production` environment (add yourself as a required reviewer),
-   and set the repository variables from `terraform output github_variables`. Then run
+   and set the repository variables from `terraform output github_variables`. If the
+   Deploy fails to assume its role, compare `github_oidc_subject` in `prod.tfvars` with
+   `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` (`sub_claim_prefix`). Then run
    **Actions → Deploy → Run workflow** on `main`. It builds the image, sets up the database role,
    migrates, rolls out the app and worker, and publishes the frontend.
 9. **Check.** `https://tesserari.com/signup` loads; `https://tesserari.com/api/...` reaches the
