@@ -57,14 +57,14 @@ jobs:
           docker push "$image"
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
-      # One image, three task definitions (app, worker, migrate): each gets a new revision that
-      # differs from the live one only in its image.
+      # One image, four task definitions (app, worker, dbsetup, migrate): each gets a new
+      # revision that differs from the live one only in its image.
       - name: Register task definitions for this image
         id: taskdefs
         env:
           IMAGE: ${{ steps.image.outputs.image }}
         run: |
-          for name in tessera-app tessera-worker tessera-migrate; do
+          for name in tessera-app tessera-worker tessera-dbsetup tessera-migrate; do
             aws ecs describe-task-definition --task-definition "$name" --query taskDefinition \
               | jq --arg image "$IMAGE" '.containerDefinitions[0].image = $image
                   | del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
@@ -74,22 +74,32 @@ jobs:
             echo "${name#tessera-}=$arn" >> "$GITHUB_OUTPUT"
           done
 
-      - name: Run migrations
+      # Each one-off task runs to completion; a non-zero exit stops the deploy before anything
+      # is rolled out. dbsetup makes the app's database role match tessera/database-url
+      # (app/core/dbsetup.py); then migrations run as that role.
+      - name: Set up the app's database role, then run migrations
         env:
-          TASK: ${{ steps.taskdefs.outputs.migrate }}
+          DBSETUP: ${{ steps.taskdefs.outputs.dbsetup }}
+          MIGRATE: ${{ steps.taskdefs.outputs.migrate }}
         run: |
-          task=$(aws ecs run-task --cluster "${{ vars.ECS_CLUSTER }}" --task-definition "$TASK" \
-            --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PRIVATE_SUBNET_IDS }}],securityGroups=[${{ vars.TASK_SECURITY_GROUP_ID }}],assignPublicIp=DISABLED}" \
-            --query 'tasks[0].taskArn' --output text)
-          echo "Migration task: $task"
-          aws ecs wait tasks-stopped --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task"
-          code=$(aws ecs describe-tasks --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task" \
-            --query 'tasks[0].containers[0].exitCode' --output text)
-          if [ "$code" != "0" ]; then
-            echo "::error::Migrations failed (exit $code); nothing was rolled out. Logs: CloudWatch /tessera/migrate"
-            exit 1
-          fi
+          run_once() {  # <task definition> <log group>
+            task=$(aws ecs run-task --cluster "${{ vars.ECS_CLUSTER }}" --task-definition "$1" \
+              --launch-type FARGATE \
+              --network-configuration "awsvpcConfiguration={subnets=[${{ vars.PRIVATE_SUBNET_IDS }}],securityGroups=[${{ vars.TASK_SECURITY_GROUP_ID }}],assignPublicIp=DISABLED}" \
+              --query 'tasks[0].taskArn' --output text)
+            echo "Task: $task"
+            aws ecs wait tasks-stopped --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task"
+            code=$(aws ecs describe-tasks --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task" \
+              --query 'tasks[0].containers[0].exitCode' --output text)
+            if [ "$code" != "0" ]; then
+              reason=$(aws ecs describe-tasks --cluster "${{ vars.ECS_CLUSTER }}" --tasks "$task" \
+                --query 'tasks[0].stoppedReason' --output text)
+              echo "::error::$1 failed (exit $code: $reason); nothing was rolled out. Logs: CloudWatch $2"
+              exit 1
+            fi
+          }
+          run_once "$DBSETUP" /tessera/dbsetup
+          run_once "$MIGRATE" /tessera/migrate
 
       - name: Roll out the app and the worker
         run: |
