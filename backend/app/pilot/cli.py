@@ -15,10 +15,11 @@ USAGE = """Tessera staff commands for pilot companies.
     python -m app.pilot end acme
     python -m app.pilot list
     python -m app.pilot report acme [--from 2027-01-04] [--to 2027-02-28] > baseline.md
+    python -m app.pilot delete acme --confirm acme
 """
 
 # Commands that change a company; the others only read.
-CHANGES = frozenset({"create", "extend", "end"})
+CHANGES = frozenset({"create", "extend", "end", "delete"})
 
 
 def _date(text: str) -> date:
@@ -49,4 +50,9 @@ def build_parser(prog: str = "python -m app.pilot") -> argparse.ArgumentParser:
     report.add_argument("slug")
     report.add_argument("--from", dest="start", type=_date, help="default: sign-up day")
     report.add_argument("--to", dest="end", type=_date, help="default: today (inclusive)")
+    delete = commands.add_parser(
+        "delete", help="delete a company and all its data (its domain can sign up again)")
+    delete.add_argument("slug")
+    delete.add_argument("--confirm", required=True, metavar="SLUG",
+                        help="the same address again, so a typo can't delete the wrong company")
     return parser
