@@ -108,6 +108,18 @@ def test_a_change_asks_first_and_runs_nothing_when_declined(capsys):
     assert "Not run." in capsys.readouterr().err
 
 
+def test_delete_asks_first_and_runs_nothing_when_declined(capsys):
+    session = FakeSession()
+    session.expect_lookup()
+
+    code = remote.run(["delete", "acme", "--confirm", "acme"],
+                      session_factory=lambda: session, confirm=lambda prompt: "")
+
+    assert code == 1
+    session.assert_done()
+    assert "Not run." in capsys.readouterr().err
+
+
 def test_reading_commands_run_without_asking():
     session = FakeSession()
     session.expect_lookup()

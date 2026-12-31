@@ -11,16 +11,17 @@ import math
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import delete, select, text
 
 from app.core.config import get_settings
-from app.core.db import PublicSession, tenant_session
+from app.core.db import PublicSession, assert_valid_schema_name, tenant_session
 from app.core.email import send_email
+from app.core.storage import get_storage
 from app.public.domains import SignupRejected, check_email_can_sign_up, check_slug_available
-from app.public.models import Tenant, TenantStatus
+from app.public.models import Tenant, TenantDomain, TenantStatus
 from app.public.provisioning import NewCompany, provision_tenant
 from app.public.reservations import slug_is_held
-from app.tenant.models import User, UserRole, UserStatus
+from app.tenant.models import Attachment, User, UserRole, UserStatus
 
 log = logging.getLogger(__name__)
 
@@ -258,3 +259,55 @@ def baseline_report(slug: str, start: date | None = None, end: date | None = Non
               + (f": {', '.join(kept['stranded_codes'])}" if kept["stranded_codes"] else ""),
               ""]
     return "\n".join(lines)
+
+
+# --- deleting a company -------------------------------------------------------------------
+
+# Stripe states in which the company is still being charged, or will be.
+_BILLED = frozenset({"active", "trialing", "past_due", "unpaid", "incomplete"})
+
+
+def delete_company(slug: str) -> str:
+    """Delete a company and everything it holds: its schema (users, teams, tickets, files'
+    records, audit log), its files, and its public rows, so its email domain and address
+    can sign up again. Returns the company's name.
+
+    What stays for a while is what the privacy policy says: earlier file versions in S3
+    (30 days, lifecycle rule) and database backups (14 days). Refuses while Stripe still
+    bills the company, so nobody keeps paying for a company that no longer exists.
+    """
+    with PublicSession() as session:
+        tenant = session.scalars(select(Tenant).where(Tenant.slug == slug)).one_or_none()
+        if tenant is None:
+            raise PilotError(f"There's no company at {slug}.")
+        if tenant.stripe_subscription_id and tenant.subscription_status in _BILLED:
+            raise PilotError(
+                f"{tenant.name} has a Stripe subscription that is {tenant.subscription_status}. "
+                "Cancel it in Stripe first, so it stops being charged.")
+        tenant_id, name = tenant.id, tenant.name
+        schema = assert_valid_schema_name(tenant.schema_name)
+
+    # Files first: their keys are listed in the schema that is about to go. Deleting a
+    # missing file is a no-op, so running this again after a failure is safe.
+    storage = get_storage()
+    for key in _storage_keys(schema):
+        storage.delete(key)
+
+    with PublicSession.begin() as session:
+        session.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+        session.execute(delete(TenantDomain).where(TenantDomain.tenant_id == tenant_id))
+        session.execute(delete(Tenant).where(Tenant.id == tenant_id))
+    log.info("company_deleted slug=%s schema=%s", slug, schema)
+    return name
+
+
+def _storage_keys(schema: str) -> list[str]:
+    with PublicSession() as session:
+        exists = session.execute(
+            text("select 1 from information_schema.schemata where schema_name = :n"),
+            {"n": schema}).first()
+    if not exists:  # a company whose set-up never finished
+        return []
+    with tenant_session(schema) as session:
+        return list(session.scalars(select(Attachment.storage_key)))
+

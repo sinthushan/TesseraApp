@@ -2,16 +2,20 @@
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.billing.stripe_service import try_sync_seat_count
-from app.core.db import PublicSession
+from app.core.config import get_settings
+from app.core.db import PublicSession, tenant_session
 from app.main import app
 from app.pilot import service
 from app.pilot.__main__ import main as pilot_command
-from app.public.models import Tenant
+from app.public.domains import check_email_can_sign_up
+from app.public.models import Tenant, TenantDomain
+from app.tenant.models import Attachment
 from tests.conftest import CompanyClient
 from tests.test_billing import _event, _post_event
 
@@ -197,3 +201,62 @@ def test_list_says_when_there_are_no_pilots(monkeypatch, capsys):
 
     assert pilot_command(["list"]) == 0
     assert capsys.readouterr().out == "No pilot companies yet.\n"
+
+
+# --- deleting a company -------------------------------------------------------------------
+
+def _schema_exists(schema: str) -> bool:
+    with PublicSession() as s:
+        return s.execute(text("select 1 from information_schema.schemata where schema_name = :n"),
+                         {"n": schema}).first() is not None
+
+
+def test_staff_delete_a_company_removes_everything_and_frees_its_domain(pilot, capsys):
+    tenant = _tenant(pilot.tenant.slug)
+    domain = f"{tenant.slug}.example"
+    pdf = ("notes.pdf", b"%PDF-1.4 notes", "application/pdf")
+    upload = pilot.post("/api/attachments", files=[("files", pdf)])
+    assert upload.status_code == 201, upload.text
+    with tenant_session(tenant.schema_name) as s:
+        keys = list(s.scalars(select(Attachment.storage_key)))
+    assert len(keys) == 1
+    file_path = Path(get_settings().local_storage_dir) / keys[0]
+    assert file_path.exists()
+
+    assert pilot_command(["delete", tenant.slug, "--confirm", tenant.slug]) == 0
+    assert "Deleted Northwind" in capsys.readouterr().out
+
+    with PublicSession() as s:
+        assert s.get(Tenant, tenant.id) is None
+        assert s.get(TenantDomain, domain) is None
+        check_email_can_sign_up(s, f"someone@{domain}")  # the domain can sign up again
+    assert not _schema_exists(tenant.schema_name)
+    assert not file_path.exists()
+    # The company's address answers 404, even with a session that was signed in.
+    assert pilot.get("/api/auth/me").status_code == 404
+
+
+def test_delete_needs_the_address_typed_again(pilot, capsys):
+    slug = pilot.tenant.slug
+    assert pilot_command(["delete", slug, "--confirm", "someone-else"]) == 1
+    assert "--confirm must repeat the company's address" in capsys.readouterr().err
+    assert _tenant(slug).status.value == "active"
+
+
+def test_delete_refuses_a_company_stripe_still_bills(pilot, capsys):
+    slug = pilot.tenant.slug
+    _set(slug, subscription_status="active", stripe_subscription_id="sub_live_123")
+    assert pilot_command(["delete", slug, "--confirm", slug]) == 1
+    assert "Cancel it in Stripe first" in capsys.readouterr().err
+    assert _schema_exists(_tenant(slug).schema_name)
+
+
+def test_delete_after_stripe_canceled_is_allowed(pilot):
+    slug = pilot.tenant.slug
+    _set(slug, subscription_status="canceled", stripe_subscription_id="sub_live_123")
+    assert pilot_command(["delete", slug, "--confirm", slug]) == 0
+
+
+def test_delete_an_unknown_company(capsys):
+    assert pilot_command(["delete", "no-such-co", "--confirm", "no-such-co"]) == 1
+    assert "There's no company at no-such-co" in capsys.readouterr().err

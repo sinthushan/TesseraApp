@@ -125,6 +125,21 @@ While the pilot runs:
    usually chases by email.
 4. The teams agree a start date to stop taking these requests by email.
 
+## Deleting a company
+
+When a company leaves (or for a test company), delete it within 30 days, as the privacy
+policy promises:
+
+```sh
+cd backend && AWS_PROFILE=tessera-prod .venv/bin/python -m app.pilot.remote delete acme --confirm acme
+```
+
+It deletes the company's schema (users, teams, tickets, audit log), its files and its
+public records, so its email domain and address can sign up again; the address answers 404
+straight away. It refuses while Stripe still bills the company: cancel the subscription in
+Stripe first. Earlier file versions (30 days) and database backups (14 days) expire on their
+own. There's no undo short of restoring a backup (see "Testing a restore").
+
 ## The baseline metrics
 
 `python -m app.pilot.remote report <slug>` prints, for the period:

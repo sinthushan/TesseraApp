@@ -32,6 +32,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "end":
             tenant = service.end_pilot(args.slug)
             print(f"{tenant.name}'s pilot has ended. Its admins will be emailed shortly.")
+        elif args.command == "delete":
+            if args.confirm != args.slug:
+                raise service.PilotError("--confirm must repeat the company's address exactly.")
+            name = service.delete_company(args.slug)
+            print(f"Deleted {name} ({args.slug}) and all its data. "
+                  "Its email domain and address can be used again.")
         elif args.command == "report":
             print(service.baseline_report(args.slug, args.start, args.end))
         else:
