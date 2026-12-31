@@ -197,8 +197,11 @@ def _sso_config_or_404(db: Session) -> SsoConfig:
     return cfg
 
 
-def _redirect_uri(request: Request) -> str:
-    return str(request.url_for("oidc_callback"))
+def _redirect_uri(tenant: Tenant) -> str:
+    """The callback address the admin registers with their IdP, exactly as Admin → SSO shows
+    it. Built from public_base_url, not from the request: behind the load balancer the app
+    sees plain HTTP, and the IdP rejects any redirect URI that differs from the registered one."""
+    return get_settings().company_url(tenant.slug, "/api/auth/oidc/callback")
 
 
 def _optional_principal(request: Request, db: Session) -> Principal | None:
@@ -215,6 +218,7 @@ def oidc_login(
     request: Request,
     test: bool = False,
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> RedirectResponse:
     cfg = _sso_config_or_404(db)
     if test:
@@ -227,7 +231,7 @@ def oidc_login(
     url = oidc.authorization_url(
         discovery,
         client_id=cfg.client_id,
-        redirect_uri=_redirect_uri(request),
+        redirect_uri=_redirect_uri(tenant),
         state=state,
         nonce=nonce,
     )
@@ -267,7 +271,7 @@ def oidc_callback(
         tokens = oidc.exchange_code(
             discovery["token_endpoint"],
             code=code,
-            redirect_uri=_redirect_uri(request),
+            redirect_uri=_redirect_uri(tenant),
             client_id=cfg.client_id,
             client_secret=decrypt(cfg.client_secret_encrypted, context=str(tenant.id)),
         )
