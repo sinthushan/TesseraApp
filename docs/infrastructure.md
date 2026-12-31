@@ -58,8 +58,15 @@ the edge to Canada without being stored.
 - **Legal pages in Stripe.** `/privacy` and `/terms` are final (December 31, 2026: Ontario
   law, privacy contact admin@tesserari.com, data deleted within 30 days of a company
   leaving). Set both URLs in the Stripe Dashboard before self-serve sign-up opens.
-- **DNSSEC** at Cloudflare (one switch in its DNS settings), and **DMARC** raised to
-  `quarantine` (`dmarc_policy`) once Google Workspace and SES both sign with DKIM.
+- **DNSSEC** at Cloudflare: Dashboard → tesserari.com → DNS → Settings → DNSSEC → Enable.
+  The domain is registered with Cloudflare, so it publishes the DS record itself; check with
+  `dig +short DS tesserari.com` after an hour or so. (Not in Terraform: the Cloudflare token is
+  scoped to DNS records only.)
+- **DMARC** is `quarantine` (`dmarc_policy`) since December 31, 2026: SES and Google
+  Workspace both sign with DKIM. Aggregate reports go to the ops address; move to `reject`
+  once a few weeks of them show only Tessera and Workspace sending.
+- **Content-Security-Policy** comes from CloudFront (`edge.tf`, `content_security_policy`).
+  Check a change against the production build with `frontend/scripts/csp-preview.mjs`.
 - **One NAT gateway.** If its zone fails, tasks lose outbound access (Stripe, SES, identity
   providers) until it's back; add a second for production beyond the pilot.
 
