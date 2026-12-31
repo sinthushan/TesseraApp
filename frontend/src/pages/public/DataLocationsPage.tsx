@@ -1,4 +1,5 @@
-import { Anchor, Container, Table, Text, Title } from '@mantine/core'
+import { Table, Text, Title } from '@mantine/core'
+import PublicFrame from '../../components/PublicFrame'
 
 /** Published list of where customer data is stored (PRD: data residency). */
 const LOCATIONS = [
@@ -14,13 +15,14 @@ const LOCATIONS = [
 
 export default function DataLocationsPage() {
   return (
-    <Container size="md" py={60}>
-      <Title order={2} mb="xs">Where your data is stored</Title>
-      <Text c="dimmed" mb="lg">
+    <PublicFrame size="lg">
+      <Title order={1} fz={40} mb="xs" style={{ letterSpacing: '-0.02em' }}>Where your data is stored</Title>
+      <Text c="gray.7" mb="xl" maw={640}>
         Every company's data is kept in its own isolated database schema. All customer data is
         stored in Canada, with one disclosed exception for billing.
       </Text>
-      <Table striped withTableBorder>
+      <Table.ScrollContainer minWidth={720}>
+      <Table withTableBorder verticalSpacing="sm" bg="white">
         <Table.Thead>
           <Table.Tr><Table.Th>Data</Table.Th><Table.Th>Location</Table.Th><Table.Th>Service</Table.Th></Table.Tr>
         </Table.Thead>
@@ -30,9 +32,7 @@ export default function DataLocationsPage() {
           ))}
         </Table.Tbody>
       </Table>
-      <Text size="sm" mt="lg">
-        <Anchor href="/privacy">Privacy policy</Anchor> · <Anchor href="/terms">Terms of service</Anchor>
-      </Text>
-    </Container>
+      </Table.ScrollContainer>
+    </PublicFrame>
   )
 }

@@ -1,6 +1,8 @@
-import { AppShell, Button, Group, NavLink, Text, Title } from '@mantine/core'
-import { Link, NavLink as RouterNavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../../lib/authContext'
+import { AppShell, Burger, NavLink } from '@mantine/core'
+import { useDisclosure } from '@mantine/hooks'
+import { NavLink as RouterNavLink, Outlet } from 'react-router-dom'
+import AppHeader from '../../components/AppHeader'
+import { BRAND } from '../../theme'
 
 const LINKS = [
   { to: 'access-requests', label: 'Access requests' },
@@ -15,21 +17,21 @@ const LINKS = [
 ]
 
 export default function AdminLayout() {
-  const { me } = useAuth()
+  const [opened, { toggle, close }] = useDisclosure(false)
   return (
-    <AppShell header={{ height: 56 }} navbar={{ width: 240, breakpoint: 'sm' }} padding="lg">
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between">
-          <Group gap="xs">
-            <Title order={4}>{me?.company.name}</Title>
-            <Text c="dimmed" size="sm">Admin console</Text>
-          </Group>
-          <Button component={Link} to="/" variant="subtle">Back to Tessera</Button>
-        </Group>
+    <AppShell
+      header={{ height: 56 }}
+      navbar={{ width: 240, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding="lg"
+    >
+      <AppShell.Header withBorder={false} bg={BRAND.lapis}>
+        <AppHeader
+          start={<Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color={BRAND.plaster} aria-label="Admin sections" />}
+        />
       </AppShell.Header>
-      <AppShell.Navbar p="xs">
+      <AppShell.Navbar p="xs" aria-label="Admin sections">
         {LINKS.map((link) => (
-          <RouterNavLink key={link.to} to={link.to} style={{ textDecoration: 'none' }}>
+          <RouterNavLink key={link.to} to={link.to} style={{ textDecoration: 'none', color: 'inherit' }} onClick={close}>
             {({ isActive }) => <NavLink component="span" label={link.label} active={isActive} />}
           </RouterNavLink>
         ))}

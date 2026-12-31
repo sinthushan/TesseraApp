@@ -1,39 +1,37 @@
-import { Alert, Anchor, Container, List, Stack, Text, Title } from '@mantine/core'
+import { Anchor, Box, List, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
+import PublicFrame from '../../components/PublicFrame'
 
-/** The privacy policy and terms of service (tessera.app/privacy, /terms). DRAFT text: Stripe's
- *  hosted billing pages link here, so they must exist, but a lawyer should review them first.
- *  "[Decide: …]" marks a choice the PRD still lists as open. */
+/** The privacy policy and terms of service (tesserari.com/privacy, /terms). Stripe's hosted
+ *  billing pages link here. When the text changes, update UPDATED. */
 
-function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
+const UPDATED = 'December 31, 2026'
+const PRIVACY_EMAIL = 'admin@tesserari.com'
+
+function LegalPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Container size="md" py={60}>
-      <Alert color="yellow" mb="lg" title="Draft">
-        Have this reviewed before relying on it. Items marked [Decide: …] are still open.
-      </Alert>
-      <Title order={2} mb={4}>{title}</Title>
-      <Text c="dimmed" size="sm" mb="lg">Last updated {updated}</Text>
-      <Stack gap="md">{children}</Stack>
-      <Text size="sm" mt="xl">
-        <Anchor href="/privacy">Privacy policy</Anchor> · <Anchor href="/terms">Terms of service</Anchor> ·{' '}
-        <Anchor href="/data-locations">Where your data is stored</Anchor>
-      </Text>
-    </Container>
+    <PublicFrame size={720}>
+      <Box maw={680}>
+        <Title order={1} fz={40} mb={6} style={{ letterSpacing: '-0.02em' }}>{title}</Title>
+        <Text c="dimmed" size="sm" mb={36}>Last updated {UPDATED}</Text>
+        <Stack gap={28} fz="md" lh={1.65}>{children}</Stack>
+      </Box>
+    </PublicFrame>
   )
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div>
-      <Title order={4} mb={6}>{title}</Title>
+    <section>
+      <Title order={2} fz={20} mb={8}>{title}</Title>
       {children}
-    </div>
+    </section>
   )
 }
 
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy policy" updated="[Decide: publication date]">
+    <LegalPage title="Privacy policy">
       <Text>
         Tessera is ticketing software that companies use for requests between their teams. This policy
         explains what personal information Tessera handles, why, and where it is kept. Tessera follows
@@ -44,7 +42,7 @@ export function PrivacyPage() {
           Each company that uses Tessera controls the information its people put into it (its tickets,
           comments and files). Tessera processes that information on the company's behalf. For questions
           about a company's tickets, contact that company's Tessera admin. For anything else, contact
-          Tessera at [Decide: privacy contact email].
+          Tessera at <Anchor href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</Anchor>.
         </Text>
       </Section>
       <Section title="What Tessera collects">
@@ -79,14 +77,16 @@ export function PrivacyPage() {
       </Section>
       <Section title="How long it is kept">
         <Text>
-          While the company uses Tessera. After a company stops, its data is deleted [Decide: how long after
-          cancellation, and whether the company can export it first].
+          While the company uses Tessera. When its subscription or pilot ends, its data is deleted within 30
+          days; until then, the company's admin can ask for a copy. Copies in backups expire on their own
+          schedule afterwards: database backups after 14 days, and earlier versions of files after 30 days.
+          Technical logs are kept for 90 days.
         </Text>
       </Section>
       <Section title="Your rights">
         <Text>
           You can ask to see or correct the personal information Tessera holds about you, or complain about
-          how it is handled, at [Decide: privacy contact email]. You may also contact the Office of the Privacy
+          how it is handled, at <Anchor href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</Anchor>. You may also contact the Office of the Privacy
           Commissioner of Canada.
         </Text>
       </Section>
@@ -96,7 +96,7 @@ export function PrivacyPage() {
 
 export function TermsPage() {
   return (
-    <LegalPage title="Terms of service" updated="[Decide: publication date]">
+    <LegalPage title="Terms of service">
       <Text>
         These terms are an agreement between Tessera and the company that signs up (the "customer"). The person
         signing up confirms they may accept them for that company.
@@ -145,13 +145,13 @@ export function TermsPage() {
       <Section title="Responsibility">
         <Text>
           Tessera is provided "as is", without a guaranteed uptime during pilots. To the extent the law allows,
-          Tessera's total liability is limited to the fees paid in the 12 months before the claim [Decide:
-          confirm with counsel], and neither side is liable for indirect losses.
+          Tessera's total liability is limited to the fees paid in the 12 months before the claim, and neither
+          side is liable for indirect losses.
         </Text>
       </Section>
       <Section title="General">
         <Text>
-          These terms are governed by the laws of [Decide: province] and the federal laws of Canada that apply
+          These terms are governed by the laws of Ontario and the federal laws of Canada that apply
           there. Tessera will give notice of material changes to these terms before they take effect.
         </Text>
       </Section>
