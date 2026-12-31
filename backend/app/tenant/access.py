@@ -55,6 +55,34 @@ def on_first_sso_login(db: Session, *, email: str, display_name: str) -> User:
     return user
 
 
+def invite_user(db: Session, *, email: str, display_name: str | None, admin: User) -> User:
+    """A company admin adds someone by email. They're active straight away, so they sign in
+    by the usual rules: an emailed code until SSO is ready, SSO after that. Inviting someone
+    whose first SSO sign-in is waiting for approval approves that request instead."""
+    email = email.strip().lower()
+    name = (display_name or "").strip()[:200] or email.split("@")[0].replace(".", " ").title()
+    user = db.scalars(select(User).where(User.email == email)).first()
+    if user is not None and user.status == UserStatus.ACTIVE:
+        raise AccessError(f"{email} already has access.")
+    if user is not None and user.status == UserStatus.DEACTIVATED:
+        raise AccessError(f"{email} was deactivated, and can't be invited again yet.")
+
+    if user is None:
+        user = User(email=email, display_name=name, status=UserStatus.ACTIVE)
+        db.add(user)
+        db.flush()
+    else:  # pending: their SSO access request is waiting
+        user.status = UserStatus.ACTIVE
+        for req in db.scalars(
+            select(AccessRequest).where(
+                AccessRequest.user_id == user.id, AccessRequest.status == RequestStatus.PENDING
+            )
+        ):
+            req.status, req.decided_at, req.decided_by = RequestStatus.APPROVED, _now(), admin.id
+    audit(db, admin.id, "user.invited", user_id=str(user.id), email=email)
+    return user
+
+
 def _pending_access_request(db: Session, request_id: uuid.UUID) -> AccessRequest:
     req = db.get(AccessRequest, request_id)
     if req is None:

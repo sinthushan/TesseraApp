@@ -111,8 +111,16 @@ While the pilot runs:
 
 ### Getting the two teams live
 
-1. The company admin signs in with the emailed code, then connects SSO (**Admin → SSO**).
-2. Each pilot team asks for a team space; the admin approves both (**Admin → Team spaces**).
+1. The company admin signs in with the emailed code. People join one of two ways:
+   - **Invite by email** (**Admin → Users → Invite someone**): they're active straight away and
+     emailed how to sign in, with a code until SSO is set up and with SSO afterwards. No SSO
+     needed to start.
+   - **SSO** (**Admin → SSO**): once it's connected, a new person's first SSO sign-in files an
+     access request for the admin to approve (**Admin → Access requests**).
+2. One lead from each pilot team asks for a team space (**Request a team space** on the home
+   page); the admin approves both (**Admin → Team spaces**). Whoever requested a space becomes
+   its **team admin**, and can add people already in the company as members and promote other
+   team admins (the team's **Members** page).
 3. Each team builds the ticket types it receives, with an intake form that asks for what it
    usually chases by email.
 4. The teams agree a start date to stop taking these requests by email.

@@ -1,13 +1,14 @@
 """Company admin console: SSO setup, billing portal, access requests, team space requests,
 and users. Every route needs a signed-in company admin and a CSRF header on writes."""
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Any
 
 import stripe
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ from app.auth.sessions import require_company_admin, require_company_admin_any_s
 from app.billing.stripe_service import create_subscribe_session, try_sync_seat_count
 from app.core.config import get_settings
 from app.core.crypto import encrypt
+from app.core.email import send_email
 from app.public.models import Tenant
 from app.tenant import access
 from app.tenant.context import get_tenant, get_tenant_db
@@ -29,6 +31,7 @@ from app.tenant.models import (
 )
 
 router = APIRouter(prefix="/api/admin")
+logger = logging.getLogger(__name__)
 
 
 def _http(exc: Exception) -> HTTPException:
@@ -283,6 +286,63 @@ def list_users(
         }
         for u in users
     ]
+
+
+class InviteIn(BaseModel):
+    email: EmailStr
+    display_name: str | None = Field(default=None, max_length=200)
+
+
+def _invitation(tenant: Tenant, admin: User, user: User, *, sso_ready: bool) -> tuple[str, str]:
+    """(subject, body) of the invitation email."""
+    how = (
+        'Choose "Sign in with SSO" and use your company account.'
+        if sso_ready
+        else f"Enter {user.email} and we'll email you a one-time sign-in code."
+    )
+    body = "\n".join([
+        f"Hi {user.display_name},",
+        "",
+        f"{admin.display_name} added you to {tenant.name} on Tessera, where teams send",
+        "each other requests and track them to done.",
+        "",
+        f"Sign in: {get_settings().company_url(tenant.slug, '/login')}",
+        how,
+        "",
+        "If you weren't expecting this, you can ignore this email.",
+    ])
+    return f"{admin.display_name} invited you to {tenant.name} on Tessera", body
+
+
+@router.post("/users/invite", status_code=201)
+def invite_user(
+    body: InviteIn,
+    admin: User = Depends(require_company_admin),  # noqa: B008
+    db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
+) -> dict[str, object]:
+    """Add someone by email. They're saved first; seats and the email follow, so a failed
+    Stripe call or email never undoes the invitation (the response says what happened)."""
+    try:
+        user = access.invite_user(
+            db, email=str(body.email), display_name=body.display_name, admin=admin
+        )
+    except (access.AccessError, access.NotFound) as exc:
+        raise _http(exc) from exc
+    cfg = db.get(SsoConfig, 1)
+    subject, text = _invitation(
+        tenant, admin, user, sso_ready=cfg is not None and cfg.verified_at is not None
+    )
+    db.commit()
+    seats = try_sync_seat_count(tenant)
+    try:
+        send_email(user.email, subject, text)
+        emailed = True
+    except Exception:  # SMTP or network: the person is in; the admin can tell them directly
+        logger.exception("invitation_email_failed")
+        emailed = False
+    return {"status": "invited", "user_id": str(user.id), "billed_seats": seats,
+            "emailed": emailed}
 
 
 @router.post("/users/{user_id}/deactivate")
