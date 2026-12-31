@@ -220,7 +220,31 @@ resource "aws_cloudfront_response_headers_policy" "security" {
       referrer_policy = "strict-origin-when-cross-origin"
       override        = false
     }
+    # Everything the app loads is its own: scripts, fonts (self-hosted), API calls, downloads.
+    # Inline styles are allowed because Mantine sets style attributes and injects <style>
+    # tags; inline scripts are not. Redirects (Stripe, SSO) are navigations, which CSP doesn't
+    # limit. override = false: attachment downloads keep their stricter sandbox policy.
+    # Changing this? Check the production build with frontend/scripts/csp-preview.mjs first.
+    content_security_policy {
+      content_security_policy = local.content_security_policy
+      override                = false
+    }
   }
+}
+
+locals {
+  content_security_policy = join("; ", [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ])
 }
 
 resource "aws_cloudfront_distribution" "main" {

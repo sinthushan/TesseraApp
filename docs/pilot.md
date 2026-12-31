@@ -152,3 +152,54 @@ Emailed to the ops address. Logs are in CloudWatch, `/tessera/app` and `/tessera
 | `tessera-worker-silent` | No heartbeat for 15 minutes: emails, SLA warnings and scans stopped | ECS service `tessera-worker` events |
 | `tessera-api-5xx`, `tessera-api-unhealthy` | The API is failing or down | ECS service `tessera-app` events and `/tessera/app` |
 | `tessera-db-storage`, `tessera-db-cpu` | The database is filling or busy | RDS Performance Insights |
+
+## Testing a restore (twice a year)
+
+Backups only count once a restore has worked. This restores the latest point in time to a
+**separate, temporary** database, checks the data from inside AWS, and deletes it. The live
+database isn't touched. It costs a few cents an hour while it runs; delete it the same day.
+
+Run from your machine after `aws login --profile tessera-prod`. Everything stays in ca-central-1.
+
+```sh
+export AWS_PROFILE=tessera-prod AWS_REGION=ca-central-1
+
+# 1. Restore to a new instance in the same private subnets, firewall and encryption key.
+SG=$(aws rds describe-db-instances --db-instance-identifier tessera \
+  --query 'DBInstances[0].VpcSecurityGroups[0].VpcSecurityGroupId' --output text)
+aws rds restore-db-instance-to-point-in-time \
+  --source-db-instance-identifier tessera --target-db-instance-identifier tessera-restore-test \
+  --use-latest-restorable-time --db-subnet-group-name tessera --vpc-security-group-ids "$SG" \
+  --db-parameter-group-name tessera-pg16 --no-multi-az --no-publicly-accessible --no-deletion-protection
+date; aws rds wait db-instance-available --db-instance-identifier tessera-restore-test; date
+HOST=$(aws rds describe-db-instances --db-instance-identifier tessera-restore-test \
+  --query 'DBInstances[0].Endpoint.Address' --output text)
+
+# 2. List every company and its ticket count, read from the restored copy. It runs as a
+#    one-off worker task, so the database password never leaves AWS: the script only swaps
+#    the host in the app's own connection setting.
+cat > /tmp/restore-check.json <<EOF
+{"containerOverrides": [{"name": "worker",
+  "environment": [{"name": "RESTORE_HOST", "value": "$HOST"}],
+  "command": ["python", "-c", "import os, sqlalchemy as s\nu = s.engine.make_url(os.environ['TESSERA_DATABASE_URL']).set(host=os.environ['RESTORE_HOST'])\nwith s.create_engine(u).connect() as c:\n    for slug, schema in c.execute(s.text('select slug, schema_name from tenants order by created_at')):\n        print('restore-check', slug, c.execute(s.text(f'select count(*) from {schema}.tickets')).scalar(), 'tickets')"]}]}
+EOF
+NET=$(aws ecs describe-services --cluster tessera --services tessera-worker \
+  --query 'services[0].networkConfiguration' --output json)
+aws ecs run-task --cluster tessera --launch-type FARGATE --task-definition tessera-worker \
+  --network-configuration "$NET" --overrides file:///tmp/restore-check.json --query 'tasks[0].taskArn'
+sleep 90; aws logs tail /tessera/worker --since 5m --filter-pattern restore-check
+
+# 3. Delete the copy (no final snapshot: it's a copy of data the live database still has).
+aws rds delete-db-instance --db-instance-identifier tessera-restore-test \
+  --skip-final-snapshot --delete-automated-backups
+rm /tmp/restore-check.json
+```
+
+**Passed** when every company is listed with a ticket count close to what it has now (tickets
+filed in the last few minutes may be missing). Note the date and how long step 1's wait took:
+that's how long a real restore would leave Tessera down.
+
+**A real restore** (data lost or damaged) is the same step 1 with the time before the damage
+(`--restore-time 2027-01-15T09:30:00Z` instead of `--use-latest-restorable-time`). Then put the
+new host in the `tessera/database-url` secret and redeploy, so the app and worker reconnect.
+
