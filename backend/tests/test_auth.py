@@ -166,3 +166,36 @@ def test_canceled_subscription_blocks_app_but_not_billing(admin_client, monkeypa
     assert admin_client.get("/api/admin/sso").status_code == 402
     portal = admin_client.post("/api/admin/billing/portal")
     assert portal.status_code == 200 and portal.json()["url"] == "https://billing.test/p"
+
+
+def test_sso_redirect_uri_is_the_companys_public_address(admin_client, fake_idp, monkeypatch):
+    """Production terminates HTTPS at the load balancer, so the app sees plain-HTTP requests.
+    The redirect URI must still be the https address the admin registered with the IdP, the
+    same on the way out and on the code exchange, or Google answers redirect_uri_mismatch."""
+    from urllib.parse import parse_qs, urlparse
+
+    import app.auth.oidc as oidc
+    from app.core.config import get_settings
+
+    prod = get_settings().model_copy(update={"public_base_url": "https://tessera.app"})
+    monkeypatch.setattr("app.auth.routes.get_settings", lambda: prod)
+    exchanged: list[str] = []
+    real_exchange = oidc.exchange_code
+
+    def recording_exchange(token_endpoint, **kw):
+        exchanged.append(kw["redirect_uri"])
+        return real_exchange(token_endpoint, **kw)
+
+    monkeypatch.setattr(oidc, "exchange_code", recording_exchange)
+    _configure_sso(admin_client, fake_idp)
+
+    start = admin_client.http.get("/api/auth/oidc/login")
+    assert start.status_code == 302, start.text
+    sent = parse_qs(urlparse(start.headers["location"]).query)["redirect_uri"][0]
+    fake_idp._nonce = parse_qs(urlparse(start.headers["location"]).query)["nonce"][0]
+    state = parse_qs(urlparse(start.headers["location"]).query)["state"][0]
+    admin_client.http.get("/api/auth/oidc/callback", params={"code": "abc", "state": state})
+
+    expected = f"https://{admin_client.tenant.slug}.tessera.app/api/auth/oidc/callback"
+    assert sent == expected
+    assert exchanged == [expected]
