@@ -2,6 +2,8 @@
 
 Everything that stores customer data runs in **AWS `ca-central-1` (Montréal)**. The public
 data-locations page (`/data-locations` on the public site) must stay in sync with this file.
+New to the project? Start with [architecture.md](architecture.md): the request flow, the path to
+production, the stack and the monthly cost on one page.
 
 It's all Terraform: `infra/bootstrap` (the state bucket, applied once) and `infra/prod`, one
 file per concern (`network`, `database`, `ecs`, `edge`, `files`, `kms`, `secrets`, `iam`,
