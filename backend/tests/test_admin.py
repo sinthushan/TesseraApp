@@ -194,3 +194,87 @@ def test_policies_keep_completed_mandatory(admin_client):
     assert body["require_comment_on_status_change"] is True
     assert body["notification_defaults"]["comment_added"] == {"enabled": False, "locked": True}
     assert body["notification_defaults"]["status_changed"] == {"enabled": True, "locked": False}
+
+
+# ---------- invite by email ----------
+
+
+def _invite(admin: CompanyClient, email: str, name: str | None = None):
+    body = {"email": email} if name is None else {"email": email, "display_name": name}
+    return admin.post("/api/admin/users/invite", json=body)
+
+
+def test_invited_person_signs_in_with_a_code(admin_client, seat_syncs):
+    admin_client.outbox.clear()
+
+    resp = _invite(admin_client, "Ana.Silva@Acme.example")
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["emailed"] is True and resp.json()["billed_seats"] == 7
+    assert seat_syncs == [admin_client.tenant.slug]
+    (mail,) = admin_client.outbox
+    assert mail.to == "ana.silva@acme.example"
+    assert "invited you to Acme" in mail.subject
+    assert "Hi Ana Silva," in mail.body  # name from the address when none is given
+    assert f"{admin_client.tenant.slug}." in mail.body and "/login" in mail.body
+    assert "one-time sign-in code" in mail.body
+
+    person = admin_client.as_user("ana.silva@acme.example")
+    me = person.get("/api/auth/me").json()
+    assert me["status"] == "active" and me["role"] == "member"
+    with admin_client.db() as db:
+        from sqlalchemy import select
+
+        from app.tenant.models import AuditLog
+
+        actions = db.scalars(select(AuditLog.action)).all()
+    assert "user.invited" in actions
+
+
+def test_inviting_someone_already_in_is_refused(admin_client, seat_syncs):
+    assert _invite(admin_client, "ana@acme.example", "Ana").status_code == 201
+    again = _invite(admin_client, "ANA@acme.example")
+    assert again.status_code == 400 and "already has access" in again.json()["detail"]
+    assert _invite(admin_client, admin_client.admin_email).status_code == 400
+
+
+def test_inviting_a_pending_sso_newcomer_approves_their_request(sso_company, fake_idp, seat_syncs):
+    person = _sso_newcomer(sso_company, fake_idp, "ben@acme.example")
+    assert person.get("/api/auth/me").json()["status"] == "pending"
+    sso_company.outbox.clear()
+
+    resp = _invite(sso_company, "ben@acme.example")
+
+    assert resp.status_code == 201, resp.text
+    assert person.get("/api/auth/me").json()["status"] == "active"
+    assert sso_company.get("/api/admin/access-requests").json() == []
+    # SSO is ready, so the email points them there, not to a code.
+    assert "Sign in with SSO" in sso_company.outbox[-1].body
+    assert "one-time" not in sso_company.outbox[-1].body
+
+
+def test_deactivated_people_cant_be_invited_back(admin_client, seat_syncs):
+    user_id = admin_client.add_user("cy@acme.example", "Cy")
+    assert admin_client.post(f"/api/admin/users/{user_id}/deactivate").status_code == 200
+    resp = _invite(admin_client, "cy@acme.example")
+    assert resp.status_code == 400 and "deactivated" in resp.json()["detail"]
+
+
+def test_invite_needs_a_company_admin_and_a_valid_email(admin_client, seat_syncs):
+    admin_client.add_user("dee@acme.example", "Dee")
+    member = admin_client.as_user("dee@acme.example")
+    assert _invite(member, "eve@acme.example").status_code == 403
+    assert _invite(admin_client, "not-an-email").status_code == 422
+
+
+def test_failed_invitation_email_still_adds_the_person(admin_client, seat_syncs, monkeypatch):
+    def broken(*_args, **_kw):
+        raise OSError("SMTP down")
+
+    monkeypatch.setattr("app.admin.routes.send_email", broken)
+
+    resp = _invite(admin_client, "fay@acme.example", "Fay")
+
+    assert resp.status_code == 201 and resp.json()["emailed"] is False
+    users = {u["email"]: u for u in admin_client.get("/api/admin/users").json()}
+    assert users["fay@acme.example"]["status"] == "active"
