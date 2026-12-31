@@ -1,4 +1,5 @@
 import { Anchor, Button, Center, Paper, PinInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Wordmark } from '../../components/brand'
 import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -50,10 +51,15 @@ export default function LoginPage() {
   }
 
   return (
-    <Center h="100vh">
-      <Paper withBorder p="xl" w={400}>
+    <Center mih="100vh" px="md">
+      <Stack gap="lg" w="100%" maw={420}>
+        <Wordmark />
+      <Paper withBorder p="xl">
         <Stack>
-          <Title order={3}>Sign in to Tessera</Title>
+          <div>
+            <Title order={1} fz={28}>Sign in</Title>
+            <Text size="sm" c="dimmed" mt={4}>{window.location.host}</Text>
+          </div>
           {stage === 'email' ? (
             <>
               <TextInput label="Work email" type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
@@ -74,6 +80,7 @@ export default function LoginPage() {
           )}
         </Stack>
       </Paper>
+      </Stack>
     </Center>
   )
 }

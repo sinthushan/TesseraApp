@@ -1,4 +1,5 @@
-import { Anchor, Button, Container, Paper, PinInput, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import { Anchor, Button, Paper, PinInput, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import PublicFrame from '../../components/PublicFrame'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useEffect, useState } from 'react'
 import { api, BASE_DOMAIN } from '../../lib/api'
@@ -56,11 +57,11 @@ export default function SignupPage() {
   }
 
   return (
-    <Container size={520} py={60}>
-      <Title order={2} mb="xs">Start using Tessera</Title>
-      <Text c="dimmed" mb="lg">
-        Lightweight ticketing for your teams. Your data is stored in Canada.{' '}
-        <Anchor href="/data-locations">Where is my data?</Anchor> By signing up you agree to the{' '}
+    <PublicFrame size={560}>
+      <Title order={1} fz={36} mb="xs" style={{ letterSpacing: '-0.02em' }}>Start using Tessera</Title>
+      <Text c="gray.7" mb="lg" maw={520}>
+        Set up your company in a few minutes. Your data is stored in Canada (
+        <Anchor href="/data-locations">see where</Anchor>). By signing up you agree to the{' '}
         <Anchor href="/terms">terms of service</Anchor> and <Anchor href="/privacy">privacy policy</Anchor>.
       </Text>
       <Paper withBorder p="lg">
@@ -97,6 +98,6 @@ export default function SignupPage() {
           </Stepper.Step>
         </Stepper>
       </Paper>
-    </Container>
+    </PublicFrame>
   )
 }

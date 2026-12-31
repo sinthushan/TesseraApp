@@ -1,5 +1,7 @@
-import { Badge, Button, Center, Container, Group, Loader, Tabs, Text, Title } from '@mantine/core'
+import { Button, Center, Container, Group, Loader, Tabs, Text, Title } from '@mantine/core'
 import { Link, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
+import AppHeader from '../../components/AppHeader'
+import { TeamTile } from '../../components/brand'
 import { useApiResource } from '../../lib/useApiAction'
 import type { Team, TeamOutlet } from './types'
 
@@ -23,31 +25,34 @@ export default function TeamSpaceLayout() {
 
   if (error) {
     return (
-      <Container size="md" py="xl">
-        <Text>This team space doesn't exist, or you're not in it.</Text>
-        <Button component={Link} to="/" variant="subtle" mt="md">Back to Tessera</Button>
-      </Container>
+      <>
+        <AppHeader />
+        <Container size="md" py="xl">
+          <Text>This team space doesn't exist, or you're not in it.</Text>
+          <Button component={Link} to="/" variant="subtle" mt="md">Go to your home page</Button>
+        </Container>
+      </>
     )
   }
-  if (!team) return <Center h="50vh"><Loader /></Center>
+  if (!team) return <><AppHeader /><Center h="50vh"><Loader /></Center></>
 
   const context: TeamOutlet = { team }
   return (
-    <Container size="lg" py="xl">
-      <Group justify="space-between" mb="md">
-        <Group gap="sm">
-          <Badge size="lg" variant="outline">{team.acronym}</Badge>
-          <Title order={2}>{team.name}</Title>
-          {team.can_manage && <Badge variant="light">You can manage this team</Badge>}
+    <>
+      <AppHeader />
+      <Container size="lg" py="xl">
+        <Group gap="sm" mb="md">
+          <TeamTile acronym={team.acronym} size="lg" />
+          <Title order={1} fz={30}>{team.name}</Title>
+          {team.can_manage && <Text size="sm" c="dimmed">You can manage this team</Text>}
         </Group>
-        <Button component={Link} to="/" variant="subtle">Back to Tessera</Button>
-      </Group>
-      <Tabs value={current} onChange={(value) => value && navigate(value)} mb="lg">
-        <Tabs.List>
-          {TABS.map((t) => <Tabs.Tab key={t.value} value={t.value}>{t.label}</Tabs.Tab>)}
-        </Tabs.List>
-      </Tabs>
-      <Outlet context={context} />
-    </Container>
+        <Tabs value={current} onChange={(value) => value && navigate(value)} mb="lg">
+          <Tabs.List>
+            {TABS.map((t) => <Tabs.Tab key={t.value} value={t.value}>{t.label}</Tabs.Tab>)}
+          </Tabs.List>
+        </Tabs>
+        <Outlet context={context} />
+      </Container>
+    </>
   )
 }

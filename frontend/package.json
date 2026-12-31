@@ -11,6 +11,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
     "@mantine/notifications": "^9.9.2",

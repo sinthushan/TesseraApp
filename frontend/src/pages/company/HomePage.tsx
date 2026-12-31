@@ -1,4 +1,6 @@
 import { Alert, Anchor, Badge, Button, Container, Group, Paper, Stack, Table, Text, Textarea, TextInput, Title } from '@mantine/core'
+import AppHeader from '../../components/AppHeader'
+import { TeamTile } from '../../components/brand'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import TicketList from '../../components/TicketList'
@@ -13,7 +15,7 @@ interface SpaceRequest { id: string; name: string; acronym: string; status: stri
 const STATUS_COLOR: Record<string, string> = { pending: 'yellow', approved: 'green', rejected: 'red' }
 
 export default function HomePage() {
-  const { me, logout } = useAuth()
+  const { me } = useAuth()
   const spaces = useApiResource<Space[]>('/api/team-spaces/mine')
   const requests = useApiResource<SpaceRequest[]>('/api/team-space-requests/mine')
   const waiting = useApiResource<TicketRow[]>('/api/tickets?view=waiting_on_me')
@@ -37,16 +39,10 @@ export default function HomePage() {
   }
 
   return (
+    <>
+    <AppHeader />
     <Container size="md" py="xl">
-      <Group justify="space-between" mb="lg">
-        <Title order={2}>{me?.company.name}</Title>
-        <Group>
-          <Button component={Link} to="/tickets/new">File a ticket</Button>
-          <Button component={Link} to="/settings/notifications" variant="subtle">Notifications</Button>
-          {me?.role === 'company_admin' && <Button component={Link} to="/admin" variant="light">Admin console</Button>}
-          <Button variant="default" onClick={logout}>Sign out</Button>
-        </Group>
-      </Group>
+      <Title order={1} fz={30} mb="lg">Hi, {me?.display_name.split(' ')[0]}</Title>
 
       {me?.company.pilot && !me.company.pilot.ended && (
         <Alert color="blue" mb="md">
@@ -66,7 +62,7 @@ export default function HomePage() {
       )}
 
       {waiting.data && waiting.data.length > 0 && (
-        <Paper withBorder p="lg" mb="lg" bg="yellow.0">
+        <Paper withBorder p="lg" mb="lg" bg="gilt.0" style={{ borderColor: 'var(--mantine-color-gilt-4)' }}>
           <Title order={4} mb={4}>Waiting on me</Title>
           <Text size="sm" c="dimmed" mb="sm">A team needs more information from you. Answer, then send the ticket back.</Text>
           <TicketList tickets={waiting.data} empty="" show={{ team: true }} />
@@ -90,7 +86,7 @@ export default function HomePage() {
             <Table.Tbody>
               {spaces.data.map((s) => (
                 <Table.Tr key={s.id}>
-                  <Table.Td><Badge variant="outline">{s.acronym}</Badge></Table.Td>
+                  <Table.Td style={{ width: '1%', whiteSpace: 'nowrap' }}><TeamTile acronym={s.acronym} /></Table.Td>
                   <Table.Td><Anchor component={Link} to={`/teams/${s.id}`}>{s.name}</Anchor></Table.Td>
                   <Table.Td><Text size="sm" c="dimmed">{s.my_role === 'team_admin' ? 'Team admin' : 'Member'}</Text></Table.Td>
                 </Table.Tr>
@@ -133,5 +129,6 @@ export default function HomePage() {
         )}
       </Paper>
     </Container>
+    </>
   )
 }

@@ -99,7 +99,7 @@ function AddMember({ teamId, existing, onAdded }: { teamId: string; existing: Me
     <Paper withBorder p="md">
       <Title order={4} mb="xs">Add a member</Title>
       <Text size="sm" c="dimmed" mb="sm">
-        Anyone your company admin has approved. New people sign in with SSO first.
+        Anyone already in your company. To add someone new, ask your company admin to invite them.
       </Text>
       <Group align="flex-end">
         <Select

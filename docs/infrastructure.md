@@ -55,9 +55,9 @@ the edge to Canada without being stored.
 - **One-click unsubscribe.** Ticket emails link to the recipient's settings page but don't
   send `List-Unsubscribe` headers. They're transactional, so the bulk-sender rules don't
   require them; add them if a mailbox provider starts filtering.
-- **Legal pages are drafts.** `/privacy` and `/terms` are published, marked as drafts, with
-  open choices as `[Decide: …]`. Have them reviewed, then set both URLs in the Stripe
-  Dashboard.
+- **Legal pages in Stripe.** `/privacy` and `/terms` are final (December 31, 2026: Ontario
+  law, privacy contact admin@tesserari.com, data deleted within 30 days of a company
+  leaving). Set both URLs in the Stripe Dashboard before self-serve sign-up opens.
 - **DNSSEC** at Cloudflare (one switch in its DNS settings), and **DMARC** raised to
   `quarantine` (`dmarc_policy`) once Google Workspace and SES both sign with DKIM.
 - **One NAT gateway.** If its zone fails, tasks lose outbound access (Stripe, SES, identity

@@ -1,6 +1,7 @@
-import { Alert, Anchor, Badge, Group, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
+import { Alert, Anchor, Group, Paper, SimpleGrid, Stack, Table, Text, Title } from '@mantine/core'
 import { useState } from 'react'
 import PeriodPicker from '../../components/PeriodPicker'
+import { TeamTile } from '../../components/brand'
 import { hours, percent, periodQuery, type CompanyReport, type Period } from '../../lib/reports'
 import { useApiResource } from '../../lib/useApiAction'
 
@@ -48,7 +49,7 @@ export default function ReportsPage() {
                   <Table.Tr key={r.team.id}>
                     <Table.Td>
                       <Group gap="xs">
-                        <Badge variant="outline" size="sm">{r.team.acronym}</Badge>
+                        <TeamTile acronym={r.team.acronym} size="sm" />
                         <Text size="sm">{r.team.name}</Text>
                       </Group>
                     </Table.Td>
