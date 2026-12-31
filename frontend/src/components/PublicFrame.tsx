@@ -19,7 +19,7 @@ function FindYourCompany() {
     <form onSubmit={go} style={{ flex: '1 1 340px', maxWidth: 400 }}>
       <Group gap={6} wrap="nowrap">
         <TextInput
-          aria-label="Your company's Tessera address"
+          aria-label="Find your company"
           placeholder="your-company"
           value={slug}
           onChange={(e) => setSlug(e.currentTarget.value.trim().toLowerCase())}
