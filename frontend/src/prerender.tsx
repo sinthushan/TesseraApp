@@ -8,9 +8,21 @@ import { prerender } from 'react-dom/static'
 import { StaticRouter } from 'react-router-dom'
 import App from './App'
 import { PUBLIC_PAGES, type PageMeta } from './lib/seo'
+import { ARTICLE_BODIES } from './pages/public/articles/registry'
 import Providers from './Providers'
 
 export { PUBLIC_PAGES }
+
+/** Articles listed in seoPages.json without a body, or the other way round. The build fails
+ *  on any: one would prerender an empty page, the other would never be found. */
+export function articleMismatches(): string[] {
+  const listed = PUBLIC_PAGES.filter((p) => p.published).map((p) => p.path)
+  const bodies = Object.keys(ARTICLE_BODIES)
+  return [
+    ...listed.filter((p) => !bodies.includes(p)).map((p) => `${p} is in seoPages.json but has no body`),
+    ...bodies.filter((p) => !listed.includes(p)).map((p) => `${p} has a body but no seoPages.json entry with "published"`),
+  ]
+}
 
 /** The HTML inside <div id="root"> for one public page. prerender waits for the
  *  lazily loaded page, so the output is the finished page, not the loading spinner. */
@@ -39,7 +51,7 @@ export function headTags(page: PageMeta, domain: string): string {
     `<title>${esc(page.title)}</title>`,
     `<meta name="description" content="${esc(page.description)}" />`,
     `<link rel="canonical" href="${esc(url)}" />`,
-    `<meta property="og:type" content="website" />`,
+    `<meta property="og:type" content="${page.published ? 'article' : 'website'}" />`,
     `<meta property="og:site_name" content="Tessera" />`,
     `<meta property="og:title" content="${esc(page.title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
@@ -50,6 +62,24 @@ export function headTags(page: PageMeta, domain: string): string {
     `<meta property="og:image:alt" content="Tessera: ticketing for the teams inside your company" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ]
+  const jsonLd = (data: unknown) =>
+    // A data block, not a script: the browser never runs it, so the CSP doesn't apply.
+    `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
+  if (page.published) {
+    const tessera = { '@type': 'Organization', name: 'Tessera', url: `${origin}/`, logo: `${origin}/logo.png` }
+    tags.push(`<meta property="article:published_time" content="${esc(page.published)}" />`)
+    tags.push(jsonLd({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: page.heading ?? page.title,
+      description: page.description,
+      datePublished: page.published,
+      mainEntityOfPage: url,
+      image: `${origin}/og-image.png`,
+      author: tessera,
+      publisher: tessera,
+    }))
+  }
   if (page.path === '/') {
     const data = [
       { '@context': 'https://schema.org', '@type': 'Organization', name: 'Tessera', url: `${origin}/`, logo: `${origin}/logo.png` },
@@ -74,14 +104,15 @@ export function headTags(page: PageMeta, domain: string): string {
         },
       },
     ]
-    // A data block, not a script: the browser never runs it, so the CSP doesn't apply.
-    tags.push(`<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`)
+    tags.push(jsonLd(data))
   }
   return tags.join('\n    ')
 }
 
 export function sitemap(domain: string): string {
-  const urls = PUBLIC_PAGES.map((p) => `  <url><loc>https://${domain}${p.path}</loc></url>`).join('\n')
+  const urls = PUBLIC_PAGES.map((p) =>
+    `  <url><loc>https://${domain}${p.path}</loc>${p.published ? `<lastmod>${p.published}</lastmod>` : ''}</url>`,
+  ).join('\n')
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
 }
 

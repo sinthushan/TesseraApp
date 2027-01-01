@@ -141,8 +141,14 @@ the edge to Canada without being stored.
 
 ## Search engines
 
+- **Publishing an article.** Write its body in `frontend/src/pages/public/articles/`, list it in
+  `registry.ts`, and add its entry (with `heading` and a `published` date) to `seoPages.json`;
+  the build fails if the two lists differ. It gets a page under `/articles/`, a place on
+  `/articles`, article structured data and a sitemap date. Roll out with a deploy, then a
+  `terraform apply` of `infra/prod` so CloudFront serves its prerendered copy (until then the app
+  renders it in the browser, which people see the same but search engines read less reliably).
 - **Public pages are prerendered.** `npm run build` renders every page in
-  `frontend/src/lib/seoPages.json` (landing, sign-up, data locations, privacy, terms) to finished
+  `frontend/src/lib/seoPages.json` (landing, pilot, sign-up, data locations, privacy, terms, articles) to finished
   HTML in `dist/prerendered/`, with its own title, description, canonical address and share image
   (`public/og-image.png`); the home page also carries schema.org data (the product and its
   CA$100/user/month price). The browser app then takes that HTML over (hydration). To add a

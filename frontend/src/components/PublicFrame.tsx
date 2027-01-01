@@ -53,6 +53,7 @@ export default function PublicFrame({ children, size = 'md' }: { children: React
         <Container size="lg" py="lg">
           <Group justify="space-between" gap="md">
             <Group gap="lg">
+              <a href="/articles">Articles</a>
               <a href="/privacy">Privacy policy</a>
               <a href="/terms">Terms of service</a>
               <a href="/data-locations">Where your data is stored</a>

@@ -8,10 +8,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..')
 const dist = join(root, 'dist')
-const { PUBLIC_PAGES, render, headTags, sitemap, robots } = await import(
+const { PUBLIC_PAGES, render, headTags, sitemap, robots, articleMismatches } = await import(
   pathToFileURL(join(root, 'dist-ssr', 'prerender.js')).href
 )
 const domain = process.env.VITE_BASE_DOMAIN ?? 'tessera.localhost'
+const mismatches = articleMismatches()
+if (mismatches.length) throw new Error(`Articles out of step:\n  ${mismatches.join('\n  ')}`)
 
 const shell = readFileSync(join(dist, 'index.html'), 'utf8')
 const HEAD = /<title>[\s\S]*?<\/title>\s*<meta name="description"[^>]*>/
