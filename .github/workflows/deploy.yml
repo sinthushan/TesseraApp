@@ -53,8 +53,15 @@ jobs:
           REPOSITORY: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
         run: |
           image="$REPOSITORY:$(git rev-parse HEAD)"
-          docker build -t "$image" backend
-          docker push "$image"
+          # Tags are immutable, so redeploying a commit (e.g. to pick up new task definition
+          # settings after a Terraform apply) reuses its image: the tag can't be pushed twice,
+          # and it is guaranteed to be the image built from this commit.
+          if docker manifest inspect "$image" > /dev/null 2>&1; then
+            echo "Image for this commit already exists; reusing it."
+          else
+            docker build -t "$image" backend
+            docker push "$image"
+          fi
           echo "image=$image" >> "$GITHUB_OUTPUT"
 
       # One image, four task definitions (app, worker, dbsetup, migrate): each gets a new
