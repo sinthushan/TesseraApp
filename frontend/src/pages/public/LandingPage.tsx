@@ -89,7 +89,7 @@ export default function LandingPage() {
             Requests between teams, arriving complete.
           </Title>
           <Text fz={19} lh={1.55} c="gray.8">
-            Tessera is ticketing for the teams inside a company. Each team sets out the requests it
+            Tesserari is ticketing for the teams inside a company. Each team sets out the requests it
             handles and what it needs to know, so work starts on the first message, not the fifth.
           </Text>
           <Group gap="lg" mt={4}>
@@ -116,7 +116,7 @@ export default function LandingPage() {
       <Box mt={{ base: 64, sm: 88 }} pt={40} style={{ borderTop: `1px solid ${BRAND.grout}` }}>
         <Title order={2} c={BRAND.lapis} mb={8}>Pay for the people who do the work</Title>
         <Text c="gray.8" lh={1.6} maw={620} mb={32}>
-          Most of a company only makes requests, so they use Tessera free. Single sign-on, reports and
+          Most of a company only makes requests, so they use Tesserari free. Single sign-on, reports and
           data kept in Canada are included. API access is CA$50 a month per key.
         </Text>
         <SimpleGrid cols={{ base: 1, sm: 3 }} spacing={{ base: 28, sm: 40 }}>

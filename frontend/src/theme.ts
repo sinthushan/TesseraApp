@@ -1,6 +1,6 @@
 import { createTheme, type CSSVariablesResolver, type MantineColorsTuple } from '@mantine/core'
 
-/** Tessera's identity: glass mosaic tiles (smalti) set in cool lime plaster.
+/** Tesserari's identity: glass mosaic tiles (smalti) set in cool lime plaster.
  *  Plaster is the page, Lapis the ink, Verdigris the action colour, Grout every hairline,
  *  and Gilt is kept for the one tile that matters (the mark, and "arrived complete"). */
 export const BRAND = {

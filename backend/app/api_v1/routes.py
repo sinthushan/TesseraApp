@@ -61,7 +61,7 @@ def _after(cursor: str) -> tuple[datetime, uuid.UUID]:
         return datetime.fromisoformat(at), uuid.UUID(ticket_id)
     except (ValueError, binascii.Error) as exc:
         raise HTTPException(status_code=400,
-                            detail="That cursor isn't one Tessera gave you.") from exc
+                            detail="That cursor isn't one Tesserari gave you.") from exc
 
 
 def _person(db: Session, email: str) -> User:

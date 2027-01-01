@@ -22,7 +22,7 @@ export default function NewTicketPage() {
     <Container size="md" py="xl">
       <Group justify="space-between" mb="lg">
         <Title order={2}>File a ticket</Title>
-        <Button component={Link} to="/" variant="subtle">Back to Tessera</Button>
+        <Button component={Link} to="/" variant="subtle">Back to Tesserari</Button>
       </Group>
       <Stack>
         <Paper withBorder p="md">

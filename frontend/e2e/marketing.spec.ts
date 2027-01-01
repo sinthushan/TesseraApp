@@ -3,7 +3,7 @@ import { choose, nextEmail, WEB } from './helpers.ts'
 
 /**
  * The public site sells a free pilot: the home page shows the price (people who work requests
- * pay, requesters are free) and its main button leads to /pilot, whose form reaches Tessera's
+ * pay, requesters are free) and its main button leads to /pilot, whose form reaches Tesserari's
  * sales inbox (TESSERA_SALES_EMAIL in playwright.config.ts).
  */
 const SALES = 'sales@tessera.localhost'
@@ -15,7 +15,7 @@ test('a visitor sees the price and asks for a free pilot', async ({ page, reques
 
   await page.getByRole('link', { name: 'Start a free 30-day pilot' }).first().click()
   await expect(page).toHaveURL(/\/pilot$/)
-  await expect(page.getByRole('heading', { name: 'Try Tessera free for 30 days' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Try Tesserari free for 30 days' })).toBeVisible()
 
   const company = `Pilot Co ${Date.now()}`
   await page.getByLabel('Your name').fill('Ada Lovelace')
@@ -50,7 +50,7 @@ test('articles are listed, readable and lead to the pilot', async ({ page }) => 
 
   await page.getByRole('link', { name: 'Ticketing with Canadian data residency' }).click()
   await expect(page).toHaveURL(/\/articles\/ticketing-canadian-data-residency$/)
-  await expect(page).toHaveTitle('Ticketing with Canadian data residency: what to ask | Tessera')
+  await expect(page).toHaveTitle('Ticketing with Canadian data residency: what to ask | Tesserari')
   await expect(page.getByRole('heading', { name: 'Questions to ask any vendor' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Start a free 30-day pilot' }).click()

@@ -4,7 +4,7 @@ import { codeIn, companyApi, enterCode, nextEmail, opsAndFinance, uniqueCompany,
 
 /**
  * Milestone 7, end to end: the internal pilot.
- *  1. Tessera staff create a pilot company from the command line; its admin signs in, sees the
+ *  1. Tesserari staff create a pilot company from the command line; its admin signs in, sees the
  *     free pilot's end date and a Subscribe button; once the pilot is ended, a prompt to subscribe.
  *  2. A ticket is sent back to its requester once before work starts, then completed: the
  *     team's report shows 0% arrived complete and 1 typical round.
@@ -35,16 +35,16 @@ function daysFromNow(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
 }
 
-test('a pilot company uses Tessera free until its end date, then is asked to subscribe', async ({ page, request }) => {
+test('a pilot company uses Tesserari free until its end date, then is asked to subscribe', async ({ page, request }) => {
   const seen = new Set<string>()
   const { slug, domain, url } = uniqueCompany('m7p')
   const admin = `ada@${domain}`
 
-  await test.step('Tessera staff create the pilot; its admin is emailed', async () => {
+  await test.step('Tesserari staff create the pilot; its admin is emailed', async () => {
     const out = pilot('create', '--name', 'Pilotco', '--slug', slug, '--admin-email', admin,
       '--admin-name', 'Ada', '--until', daysFromNow(30))
     expect(out).toContain(`Created Pilotco at http://${slug}.tessera.localhost:5174`)
-    await nextEmail(request, admin, 'is ready on Tessera', seen)
+    await nextEmail(request, admin, 'is ready on Tesserari', seen)
   })
 
   await test.step('the admin signs in and sees the pilot', async () => {
@@ -53,7 +53,7 @@ test('a pilot company uses Tessera free until its end date, then is asked to sub
     await page.getByRole('button', { name: 'Continue' }).click()
     await enterCode(page, codeIn(await nextEmail(request, admin, 'sign-in code', seen)))
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByText(/Pilotco is on a free Tessera pilot until \w+ \d+, \d{4}\./)).toBeVisible()
+    await expect(page.getByText(/Pilotco is on a free Tesserari pilot until \w+ \d+, \d{4}\./)).toBeVisible()
   })
 
   await test.step('Billing offers Subscribe, which goes to Stripe Checkout', async () => {
@@ -72,7 +72,7 @@ test('a pilot company uses Tessera free until its end date, then is asked to sub
     expect(pilot('end', slug)).toContain("Pilotco's pilot has ended.")
     await page.goto(url)
     await expect(page.getByText(/Your company's pilot ended on/)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Subscribe to keep using Tessera' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Subscribe to keep using Tesserari' })).toBeVisible()
     const blocked = await page.request.get(`${url}/api/tickets?scope=mine`)
     expect(blocked.status()).toBe(402)
     expect((await blocked.json()).detail).toMatch(/pilot ended on .*subscribe under Admin → Billing/)

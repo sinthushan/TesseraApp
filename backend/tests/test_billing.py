@@ -142,7 +142,7 @@ def test_checkout_session_uses_stable_idempotency_key_and_flexible_billing(monke
     assert calls[0]["idempotency_key"] == calls[1]["idempotency_key"]
     assert calls[0]["expires_at"] == int(deadline.timestamp())  # reservation lapses with it
     assert calls[0]["subscription_data"]["billing_mode"] == {"type": "flexible"}
-    assert calls[0]["managed_payments"] == {"enabled": False}  # Tessera is merchant of record
+    assert calls[0]["managed_payments"] == {"enabled": False}  # Tesserari is merchant of record
     changed = checkout_idempotency_key(
         email="a@acme.example", slug="acme", company_name="Acme Inc", admin_name="Ada",
         expires_at=int(deadline.timestamp()),

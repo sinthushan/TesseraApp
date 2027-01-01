@@ -51,7 +51,7 @@ export default function PilotPage() {
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing={{ base: 40, md: 64 }}>
         <Stack gap="md" maw={520}>
           <Title order={1} fz={40} c={BRAND.lapis} style={{ letterSpacing: '-0.02em' }}>
-            Try Tessera free for {PILOT_DAYS} days
+            Try Tesserari free for {PILOT_DAYS} days
           </Title>
           <Text fz={18} c="gray.8" lh={1.55}>
             Tell us a little about your company. We’ll set up your pilot and reply within one business day.

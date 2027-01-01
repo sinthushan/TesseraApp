@@ -305,7 +305,7 @@ def _invitation(tenant: Tenant, admin: User, user: User, *, sso_ready: bool) -> 
     body = "\n".join([
         f"Hi {user.display_name},",
         "",
-        f"{admin.display_name} added you to {tenant.name} on Tessera, where teams send",
+        f"{admin.display_name} added you to {tenant.name} on Tesserari, where teams send",
         "each other requests and track them to done.",
         "",
         f"Sign in: {get_settings().company_url(tenant.slug, '/login')}",
@@ -313,7 +313,7 @@ def _invitation(tenant: Tenant, admin: User, user: User, *, sso_ready: bool) -> 
         "",
         "If you weren't expecting this, you can ignore this email.",
     ])
-    return f"{admin.display_name} invited you to {tenant.name} on Tessera", body
+    return f"{admin.display_name} invited you to {tenant.name} on Tesserari", body
 
 
 @router.post("/users/invite", status_code=201)

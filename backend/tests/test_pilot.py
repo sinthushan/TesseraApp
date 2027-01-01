@@ -1,4 +1,4 @@
-"""Milestone 7: pilot companies use Tessera free until a date, then subscribe."""
+"""Milestone 7: pilot companies use Tesserari free until a date, then subscribe."""
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
@@ -114,11 +114,11 @@ def test_admins_are_reminded_at_14_and_3_days_and_when_it_ends(pilot, outbox):
         return [m.subject for m in outbox if m.to == f"ada@{slug}.example"]
 
     assert run(16) == []
-    assert run(13.5) == ["Your Tessera pilot ends in 14 days"]
+    assert run(13.5) == ["Your Tesserari pilot ends in 14 days"]
     assert run(13) == []  # once each
-    assert run(2.5) == ["Your Tessera pilot ends in 3 days"]
+    assert run(2.5) == ["Your Tesserari pilot ends in 3 days"]
     assert run(1) == []
-    assert run(-0.1) == ["Your Tessera pilot has ended: subscribe to keep using it"]
+    assert run(-0.1) == ["Your Tesserari pilot has ended: subscribe to keep using it"]
     assert run(-5) == []  # nothing more after the end
 
     # Extending starts the reminders again.

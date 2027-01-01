@@ -106,7 +106,7 @@ def test_domain_with_existing_company_is_rejected(client, outbox, make_company):
     resp = client.post("/api/signup/start", json={"email": f"new@{domain}"}, headers=PUBLIC)
 
     assert resp.status_code == 400
-    assert "already uses Tessera" in resp.json()["detail"]
+    assert "already uses Tesserari" in resp.json()["detail"]
 
 
 def test_wrong_code_fails_and_attempts_are_capped(client, outbox):

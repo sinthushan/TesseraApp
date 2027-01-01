@@ -55,7 +55,7 @@ function PublicSite() {
   const { pathname } = useLocation()
   useEffect(() => {
     // Prerendered pages arrive with the right title; this keeps it right as people click around.
-    document.title = pageMeta(pathname)?.title ?? 'Tessera'
+    document.title = pageMeta(pathname)?.title ?? 'Tesserari'
   }, [pathname])
   return (
     <Routes>

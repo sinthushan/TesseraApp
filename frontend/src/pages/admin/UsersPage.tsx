@@ -59,7 +59,7 @@ export default function UsersPage() {
   const { data, reload } = useApiResource<UserRow[]>('/api/admin/users')
 
   const deactivate = async (u: UserRow) => {
-    if (!window.confirm(`Remove ${u.display_name} from Tessera? They'll be signed out immediately.`)) return
+    if (!window.confirm(`Remove ${u.display_name} from Tesserari? They'll be signed out immediately.`)) return
     const ok = await runAction(() => api(`/api/admin/users/${u.id}/deactivate`, { method: 'POST' }), `${u.display_name} deactivated.`)
     if (ok) void reload()
   }

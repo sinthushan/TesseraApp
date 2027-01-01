@@ -1,7 +1,7 @@
 """Stripe: checkout at sign-up, webhook handling, and per-active-user seat sync.
 
 Stripe stores billing data (company name, admin email, card) outside Canada. It never
-receives ticket content. This is the disclosed exception on Tessera's data-location page.
+receives ticket content. This is the disclosed exception on Tesserari's data-location page.
 
 Rules this module follows (from Stripe's integration plan):
 - A webhook says *something happened*; the current state lives on the Stripe object. Every
@@ -9,7 +9,7 @@ Rules this module follows (from Stripe's integration plan):
   out-of-order events all converge on the same result.
 - An event for a company that doesn't exist yet raises NotReady; the webhook route answers
   503 so Stripe redelivers it later instead of the event being lost.
-- Tessera's active-user count is the source of truth for seats. The portal can't change
+- Tesserari's active-user count is the source of truth for seats. The portal can't change
   quantity, and every subscription event re-syncs it, which repairs any missed update.
 - The same goes for API keys: one subscription item, quantity = keys not revoked.
 """
@@ -37,7 +37,7 @@ TERMINAL_STATUSES = {"canceled", "incomplete_expired"}
 
 
 class NotReady(Exception):
-    """The event refers to a company Tessera hasn't finished creating. Stripe should retry."""
+    """The event refers to a company Tesserari hasn't finished creating. Stripe should retry."""
 
 
 # ---------- sign-up ----------
@@ -90,7 +90,7 @@ def create_checkout_session(
             "admin_name": admin_name,
         },
         subscription_data={"metadata": {"slug": slug}, "billing_mode": {"type": "flexible"}},
-        # Tessera is the merchant of record (we handle GST/HST). Set explicitly: Stripe
+        # Tesserari is the merchant of record (we handle GST/HST). Set explicitly: Stripe
         # accounts can default Managed Payments to on, which would make Stripe the seller.
         managed_payments={"enabled": False},
     )
@@ -222,7 +222,7 @@ def _refresh_subscription(subscription_id: str, *, tessera_owned: bool) -> Tenan
         if tenant is None:
             if tessera_owned:
                 raise NotReady(f"Subscription {subscription_id} has no company yet")
-            log.info("Ignoring subscription %s: not created by Tessera", subscription_id)
+            log.info("Ignoring subscription %s: not created by Tesserari", subscription_id)
             return None
         tenant.subscription_status = _retrieve_subscription(subscription_id)["status"]
         session.flush()
@@ -240,7 +240,7 @@ def _on_subscription_changed(subscription: dict) -> None:
 
 
 def _invoice_subscription(invoice: dict) -> tuple[str | None, bool]:
-    """The invoice's subscription ID, and whether Tessera created that subscription.
+    """The invoice's subscription ID, and whether Tesserari created that subscription.
     Invoices carry a snapshot of the subscription's metadata, including our slug.
     Newer API versions moved both under parent.subscription_details."""
     parent = invoice.get("parent") or {}
@@ -253,7 +253,7 @@ def _invoice_subscription(invoice: dict) -> tuple[str | None, bool]:
 def _on_invoice(invoice: dict, *, failed: bool) -> None:
     subscription_id, tessera_owned = _invoice_subscription(invoice)
     if not subscription_id:
-        return  # a one-off invoice, not a Tessera subscription
+        return  # a one-off invoice, not a Tesserari subscription
     tenant = _refresh_subscription(subscription_id, tessera_owned=tessera_owned)
     if tenant is not None and failed:
         _email_admins_payment_failed(tenant)
@@ -271,8 +271,8 @@ def _email_admins_payment_failed(tenant: Tenant) -> None:
     for email in admins:
         send_email(
             email,
-            "Tessera payment failed",
-            f"We couldn't charge the card on file for {tenant.name}'s Tessera subscription.\n"
+            "Tesserari payment failed",
+            f"We couldn't charge the card on file for {tenant.name}'s Tesserari subscription.\n"
             f"Stripe will retry automatically. To avoid losing access, update your payment\n"
             f"method here: {billing_url}\n",
         )

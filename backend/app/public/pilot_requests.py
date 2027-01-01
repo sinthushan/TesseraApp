@@ -3,7 +3,7 @@
 POST /api/pilot-requests {name, email, company, company_size, message?, website?}
 
 Each request is saved (public.pilot_requests, in Canada) and emailed to TESSERA_SALES_EMAIL.
-Tessera staff then create the pilot with `python -m app.pilot.remote create`. Nothing is
+Tesserari staff then create the pilot with `python -m app.pilot.remote create`. Nothing is
 emailed to the address typed in the form, so the form can't be used to email strangers.
 """
 
@@ -76,7 +76,7 @@ def request_pilot(body: PilotRequestIn, request: Request) -> dict[str, str]:
             to=sales,
             subject=f"Pilot request: {company}",
             body=(
-                f"{name} <{email}> asked for a free Tessera pilot.\n\n"
+                f"{name} <{email}> asked for a free Tesserari pilot.\n\n"
                 f"Company: {company}\n"
                 f"Size: {body.company_size} people\n"
                 f"Message: {message or '(none)'}\n\n"

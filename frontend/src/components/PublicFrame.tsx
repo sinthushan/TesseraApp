@@ -41,7 +41,7 @@ export default function PublicFrame({ children, size = 'md' }: { children: React
       <Box component="header" style={{ borderBottom: `1px solid ${BRAND.grout}` }} bg="white">
         <Container size="lg" py={12}>
           <Group justify="space-between" gap="md" wrap="wrap">
-            <Anchor href="/" underline="never" aria-label="Tessera home"><Wordmark /></Anchor>
+            <Anchor href="/" underline="never" aria-label="Tesserari home"><Wordmark /></Anchor>
             <FindYourCompany />
           </Group>
         </Container>

@@ -62,7 +62,7 @@ locals {
     TESSERA_SMTP_HOST                      = "email-smtp.${local.region}.amazonaws.com"
     TESSERA_SMTP_PORT                      = "587"
     TESSERA_SMTP_USE_TLS                   = "true"
-    TESSERA_EMAIL_FROM                     = "Tessera <no-reply@${var.domain}>"
+    TESSERA_EMAIL_FROM                     = "Tesserari <no-reply@${var.domain}>"
     TESSERA_STRIPE_PRICE_ID                = var.stripe_price_id
     TESSERA_SALES_EMAIL                    = var.ops_email # pilot requests from /pilot
     TESSERA_STRIPE_API_KEY_PRICE_ID        = var.stripe_api_key_price_id

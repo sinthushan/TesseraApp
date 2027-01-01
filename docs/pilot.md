@@ -1,7 +1,7 @@
-# Running the Tessera pilot (Milestone 7)
+# Running the Tesserari pilot (Milestone 7)
 
 The pilot's goal (PRD, Milestone 7): **at least two teams at one company route requests
-between them through Tessera, and baseline metrics are captured.** This runbook covers
+between them through Tesserari, and baseline metrics are captured.** This runbook covers
 standing up production once, running a pilot company, and writing up its numbers.
 
 Infrastructure details and settings: [infrastructure.md](infrastructure.md).
@@ -27,9 +27,9 @@ Cloudflare), and a Cloudflare API token. Nothing below runs automatically.
    terraform -chdir=infra/prod plan -var-file=prod.tfvars -out=prod.tfplan
    terraform -chdir=infra/prod apply prod.tfplan
    ```
-   Terraform adds Tessera's DNS records at Cloudflare itself (DNS-only, never proxied) and
+   Terraform adds Tesserari's DNS records at Cloudflare itself (DNS-only, never proxied) and
    waits a few minutes for the certificates to validate.
-4. **DNS check.** In Cloudflare's DNS page, Tessera's records are marked "Tessera: …" and
+4. **DNS check.** In Cloudflare's DNS page, Tesserari's records are marked "Tesserari: …" and
    show a grey cloud (DNS only). Leave Google Workspace's MX, SPF and DKIM records alone;
    DMARC is Terraform's (`p=none` until Workspace DKIM and SES DKIM both pass).
 5. **Confirm the alarm email** SNS sends to the ops address.
@@ -113,7 +113,7 @@ While the pilot runs:
 - Admins are emailed 14 and 3 days before the end, and on the day it ends.
 - The home page says the company is on a free pilot until the end date. No Stripe, no
   card; API keys are free too.
-- After the last day, every page and API call answers 402 "Your company's Tessera pilot
+- After the last day, every page and API call answers 402 "Your company's Tesserari pilot
   ended on …". The company admin's **Admin → Billing → Subscribe** opens Stripe Checkout
   for the company's current users and API keys. Once paid, the company is active again
   with nothing lost; seats and keys keep syncing as usual.
@@ -221,7 +221,7 @@ rm /tmp/restore-check.json
 
 **Passed** when every company is listed with a ticket count close to what it has now (tickets
 filed in the last few minutes may be missing). Note the date and how long step 1's wait took:
-that's how long a real restore would leave Tessera down.
+that's how long a real restore would leave Tesserari down.
 
 **A real restore** (data lost or damaged) is the same step 1 with the time before the damage
 (`--restore-time 2027-01-15T09:30:00Z` instead of `--use-latest-restorable-time`). Then put the

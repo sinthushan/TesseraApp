@@ -74,9 +74,9 @@ export default function CanadianDataResidency() {
         </List.Item>
       </Points>
 
-      <H2>How Tessera answers them</H2>
+      <H2>How Tesserari answers them</H2>
       <P>
-        Tessera runs on Amazon Web Services in Canada (Central), in Montréal. The database, file
+        Tesserari runs on Amazon Web Services in Canada (Central), in Montréal. The database, file
         attachments, backups, outgoing email and logs all stay in that region. The one outside
         service that receives any of your data is Stripe, in the United States, and only for
         billing: the company name, the admin's email and the card, never ticket content. The public

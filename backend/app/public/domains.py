@@ -47,7 +47,7 @@ def check_email_can_sign_up(session: Session, email: str) -> str:
         raise SignupRejected("Please use your work email address.")
     if session.get(TenantDomain, domain) is not None:
         raise SignupRejected(
-            "Your company already uses Tessera. Ask your company admin for access."
+            "Your company already uses Tesserari. Ask your company admin for access."
         )
     return domain
 

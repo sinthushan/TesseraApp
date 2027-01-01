@@ -1,4 +1,4 @@
-"""Pilot companies: Tessera staff create them, and they use Tessera free until a date.
+"""Pilot companies: Tesserari staff create them, and they use Tesserari free until a date.
 
 A pilot company has subscription_status "pilot" and no Stripe subscription, so seat and
 API key syncs skip it. Its company admins are reminded 14 and 3 days before the pilot
@@ -33,7 +33,7 @@ REMINDER_DAYS = (14, 3, 0)  # 0: the pilot has ended
 
 
 class PilotError(ValueError):
-    """A message safe to show to the Tessera staff member running the command."""
+    """A message safe to show to the Tesserari staff member running the command."""
 
 
 def now() -> datetime:
@@ -151,15 +151,15 @@ def _reminder(tenant: Tenant, days: int, at: datetime) -> tuple[str, str]:
     when = f"{day:%B} {day.day}, {day.year}"
     billing = get_settings().company_url(tenant.slug, "/admin/billing")
     if days == 0:
-        return ("Your Tessera pilot has ended: subscribe to keep using it",
-                f"{tenant.name}'s Tessera pilot ended on {when}. Your teams' tickets and "
-                f"history are kept, but nobody can use Tessera until a company admin "
-                f"subscribes:\n\n    {billing}\n\n— Tessera\n")
+        return ("Your Tesserari pilot has ended: subscribe to keep using it",
+                f"{tenant.name}'s Tesserari pilot ended on {when}. Your teams' tickets and "
+                f"history are kept, but nobody can use Tesserari until a company admin "
+                f"subscribes:\n\n    {billing}\n\n— Tesserari\n")
     left = _days_left(tenant, at)
-    return (f"Your Tessera pilot ends in {left} day{'s' if left != 1 else ''}",
-            f"{tenant.name}'s Tessera pilot ends on {when}. To keep using Tessera after "
+    return (f"Your Tesserari pilot ends in {left} day{'s' if left != 1 else ''}",
+            f"{tenant.name}'s Tesserari pilot ends on {when}. To keep using Tesserari after "
             f"that, a company admin can subscribe now (billing starts when you do):\n\n"
-            f"    {billing}\n\n— Tessera\n")
+            f"    {billing}\n\n— Tesserari\n")
 
 
 def send_reminders(at: datetime | None = None) -> int:
@@ -224,7 +224,7 @@ def baseline_report(slug: str, start: date | None = None, end: date | None = Non
     def day(d: date) -> str:
         return f"{d:%B} {d.day}, {d.year}"
 
-    lines = [f"# {tenant.name}: Tessera baseline, {day(first)} – {day(last)}", "",
+    lines = [f"# {tenant.name}: Tesserari baseline, {day(first)} – {day(last)}", "",
              "## By team", "",
              "| Team | Filed | Work started | Arrived complete | Median rounds | "
              "Completed | SLA met | Open now |",

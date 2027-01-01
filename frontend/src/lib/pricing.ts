@@ -1,4 +1,4 @@
-// Tessera's prices as shown to people. Stripe holds the real prices (TESSERA_STRIPE_PRICE_ID):
+// Tesserari's prices as shown to people. Stripe holds the real prices (TESSERA_STRIPE_PRICE_ID):
 // change both together.
 
 /** Per person who works requests (anyone in a team space), per month. Requesters are free. */

@@ -118,7 +118,7 @@ def test_continuity_when_someone_leaves(org, worked):
 def test_the_pilot_report_for_the_write_up(org, worked, capsys):
     assert pilot_command(["report", org.c.tenant.slug]) == 0
     out = capsys.readouterr().out
-    assert out.startswith("# Acme: Tessera baseline, ")
+    assert out.startswith("# Acme: Tesserari baseline, ")
     assert "| Operations (OPS) | 4 | 3 | 66.7% | 0 | 0 | — (0 of 0) | 4 |" in out
     assert "| Finance (FIN) | 0 | 0 | — | — | 0 | — (0 of 0) | 0 |" in out
     assert "| Single sign-on connected | not yet | — |" in out

@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
     smtp_use_tls: bool = False
-    email_from: str = "Tessera <no-reply@tessera.localhost>"
+    email_from: str = "Tesserari <no-reply@tessera.localhost>"
     # Where pilot requests from the public site are emailed. Empty: they're only saved.
     sales_email: str = ""
 
@@ -65,7 +65,7 @@ class Settings(BaseSettings):
     notify_batch_seconds: int = 120
     worker_poll_seconds: int = 15
 
-    # Customer Portal configuration with subscription updates disabled (seats are Tessera's
+    # Customer Portal configuration with subscription updates disabled (seats are Tesserari's
     # to manage). Empty = the account's default configuration.
     stripe_portal_configuration_id: str = ""
 

@@ -25,7 +25,7 @@ from app.tenant.models import User
 from app.tenant.routes import router as member_router
 from app.tickets.routes import router as tickets_router
 
-app = FastAPI(title="Tessera")
+app = FastAPI(title="Tesserari")
 app.add_middleware(TrustedProxyMiddleware)
 app.add_middleware(BodyLimitMiddleware)  # outermost: refuses before anything reads
 for router in (
@@ -48,18 +48,18 @@ for router in (
 
 API_V1_INTRO = """Automate your team's tickets. Every call sends your team's API key as
 `Authorization: Bearer tsk_…` and names, in `Tessera-Act-As`, the member of your team it acts
-as (their email). The call can do exactly what that person can in Tessera, no more.
+as (their email). The call can do exactly what that person can in Tesserari, no more.
 
 Batches (up to 100 items) are applied item by item: the reply lists each item's result, and
 is 200 if any item was saved, 422 if none was. Up to {limit} calls a minute per company;
-over that, 429 with `Retry-After`. Attachments are uploaded in Tessera itself."""
+over that, 429 with `Retry-After`. Attachments are uploaded in Tesserari itself."""
 
 
 @app.get("/api/v1/openapi.json", include_in_schema=False)
 def api_v1_openapi() -> dict:
-    """The automation API's reference, without the routes the Tessera UI uses."""
+    """The automation API's reference, without the routes the Tesserari UI uses."""
     schema = get_openapi(
-        title="Tessera API", version="1",
+        title="Tesserari API", version="1",
         description=API_V1_INTRO.format(limit=get_settings().api_calls_per_minute),
         routes=api_v1_router.routes,  # its paths carry the /api/v1 prefix already
     )
@@ -74,7 +74,7 @@ def api_v1_openapi() -> dict:
 
 @app.get("/api/v1/docs", include_in_schema=False)
 def api_v1_docs() -> HTMLResponse:
-    return get_swagger_ui_html(openapi_url="/api/v1/openapi.json", title="Tessera API")
+    return get_swagger_ui_html(openapi_url="/api/v1/openapi.json", title="Tesserari API")
 
 
 @app.get("/healthz")

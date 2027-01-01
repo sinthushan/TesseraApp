@@ -46,15 +46,15 @@ export default function HomePage() {
 
       {me?.company.pilot && !me.company.pilot.ended && (
         <Alert color="blue" mb="md">
-          {me.company.name} is on a free Tessera pilot until {longDate(me.company.pilot.last_day)}.
+          {me.company.name} is on a free Tesserari pilot until {longDate(me.company.pilot.last_day)}.
         </Alert>
       )}
       {me?.company.pilot?.ended && (
         <Alert color="red" mb="md">
           Your company's pilot ended on {longDate(me.company.pilot.last_day)}.{' '}
           {me.role === 'company_admin'
-            ? <Anchor component={Link} to="/admin/billing">Subscribe to keep using Tessera</Anchor>
-            : 'Ask your company admin to subscribe to keep using Tessera.'}
+            ? <Anchor component={Link} to="/admin/billing">Subscribe to keep using Tesserari</Anchor>
+            : 'Ask your company admin to subscribe to keep using Tesserari.'}
         </Alert>
       )}
       {me?.company.subscription_status === 'past_due' && (

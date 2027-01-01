@@ -143,7 +143,7 @@ def login_start(
         send_email(
             to=email,
             subject=f"Your {tenant.name} sign-in code",
-            body=f"Your Tessera sign-in code for {tenant.name} is {code}. "
+            body=f"Your Tesserari sign-in code for {tenant.name} is {code}. "
             "It expires in 10 minutes.",
         )
     return {"method": "code", "sso_available": sso_ready}
@@ -298,7 +298,7 @@ def oidc_callback(
     if user is None:
         user = on_first_sso_login(db, email=email, display_name=str(claims.get("name") or email))
     elif user.status == UserStatus.DEACTIVATED:
-        raise HTTPException(status_code=403, detail="Your Tessera access has been removed.")
+        raise HTTPException(status_code=403, detail="Your Tesserari access has been removed.")
 
     redirect = RedirectResponse("/", status_code=302)
     start_session(db, redirect, user)

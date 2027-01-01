@@ -1,4 +1,4 @@
-# Tessera automation API
+# Tesserari automation API
 
 Scripts can file, read, assign and update a team's tickets. The full reference, generated
 from the code, is at `https://<your-company>.tesserari.com/api/v1/docs`.
@@ -11,7 +11,7 @@ from the code, is at `https://<your-company>.tesserari.com/api/v1/docs`.
    month**, added to the company's subscription when it's approved (prorated, like seats) and
    removed when it's revoked.
 3. A **team admin** of that team clicks **Create secret**. The secret (`tsk_…`) is shown
-   **once**: Tessera keeps only a fingerprint of it. Company admins can't create secrets.
+   **once**: Tesserari keeps only a fingerprint of it. Company admins can't create secrets.
 
 **Rotate secret** replaces the secret at once (the old one stops working; billing doesn't
 change). **Revoke** stops the key for good and stops its billing; team admins revoke their
@@ -28,7 +28,7 @@ curl https://acme.tesserari.com/api/v1/tickets?state=open \
   -H "Tessera-Act-As: max@acme.example"
 ```
 
-The call can do exactly what Max can do in Tessera: file tickets with any team, see the
+The call can do exactly what Max can do in Tesserari: file tickets with any team, see the
 tickets his team owns or filed, assign tickets only in the team that owns them, change
 status only on tickets assigned to him, and so on. If Max leaves the team, calls acting as
 him stop working; calls acting as other members don't.
@@ -101,4 +101,4 @@ does one of:
   member as its requester
 
 Titles and answers can't be edited after filing, in the UI or the API. Attachments are
-uploaded in Tessera itself.
+uploaded in Tesserari itself.

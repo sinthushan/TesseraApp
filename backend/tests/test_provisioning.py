@@ -68,7 +68,7 @@ def test_founder_gets_company_ready_email_once(outbox):
 
     sent = [m for m in outbox if m.to == company.admin_email]
     assert len(sent) == 1
-    assert sent[0].subject == f"{company.name} is ready on Tessera"
+    assert sent[0].subject == f"{company.name} is ready on Tesserari"
     assert get_settings().company_url(slug) in sent[0].body
 
 

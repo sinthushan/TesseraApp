@@ -18,8 +18,8 @@ export default function AppHeader({ start }: { start?: ReactNode }) {
       <Group justify="space-between" gap="sm" h="100%" wrap="nowrap">
         <Group gap="sm" wrap="nowrap" miw={0}>
           {start}
-          <Link to="/" aria-label={`${me?.company.name ?? 'Tessera'} home`} className="app-home">
-            <Wordmark onDark label={me?.company.name ?? 'Tessera'} />
+          <Link to="/" aria-label={`${me?.company.name ?? 'Tesserari'} home`} className="app-home">
+            <Wordmark onDark label={me?.company.name ?? 'Tesserari'} />
           </Link>
         </Group>
 

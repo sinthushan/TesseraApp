@@ -1,4 +1,4 @@
-// Thin fetch wrapper for the Tessera API.
+// Thin fetch wrapper for the Tesserari API.
 // - Same-origin requests, so the session cookie (HttpOnly) is sent automatically.
 // - Writes carry the CSRF token the server gave us in /api/auth/me.
 
