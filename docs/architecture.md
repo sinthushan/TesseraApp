@@ -48,8 +48,10 @@ Step by step:
    never passes through Cloudflare.
 2. CloudFront terminates HTTPS. The WAF drops oversized bodies, floods and known-bad inputs,
    and every response gets security headers (CSP, HSTS).
-3. Pages, scripts and fonts come from the frontend bucket. `/api/*` goes uncached to the load
-   balancer, which only accepts CloudFront.
+3. Pages, scripts and fonts come from the frontend bucket. On the public site, the landing,
+   sign-up and legal pages arrive as prerendered HTML for search engines; company sites get
+   the app shell and a `noindex` header (see infrastructure.md, "Search engines"). `/api/*`
+   goes uncached to the load balancer, which only accepts CloudFront.
 4. FastAPI reads the Host header, finds the active company with that slug, and opens a
    database session that can only see that company's schema (`tenant_session` in
    `app/core/db.py`).

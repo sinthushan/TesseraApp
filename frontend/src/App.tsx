@@ -1,7 +1,8 @@
 import { Center, Loader } from '@mantine/core'
-import { lazy, Suspense, type ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { isPublicSite } from './lib/api'
+import { pageMeta } from './lib/seo'
 import { AuthProvider } from './lib/auth'
 import { useAuth } from './lib/authContext'
 import HomePage from './pages/company/HomePage'
@@ -40,13 +41,19 @@ const ApiKeysPage = lazy(() => import('./pages/team/ApiKeysPage'))
 
 const fullPageLoader = <Center h="100vh"><Loader /></Center>
 
-/** The public site (tessera.app) and company subdomains (acme.tessera.app) are one app;
- *  which routes exist depends on the hostname. */
-export default function App() {
-  return <Suspense fallback={fullPageLoader}>{isPublicSite() ? <PublicSite /> : <CompanySite />}</Suspense>
+/** The public site (tesserari.com) and company subdomains (acme.tesserari.com) are one app;
+ *  which routes exist depends on the hostname. The build's prerender step passes `publicSite`
+ *  because it runs without a browser window. */
+export default function App({ publicSite = isPublicSite() }: { publicSite?: boolean }) {
+  return <Suspense fallback={fullPageLoader}>{publicSite ? <PublicSite /> : <CompanySite />}</Suspense>
 }
 
 function PublicSite() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    // Prerendered pages arrive with the right title; this keeps it right as people click around.
+    document.title = pageMeta(pathname)?.title ?? 'Tessera'
+  }, [pathname])
   return (
     <Routes>
       <Route path="/signup" element={<SignupPage />} />

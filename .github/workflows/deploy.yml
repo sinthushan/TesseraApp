@@ -131,7 +131,7 @@ jobs:
           aws s3 sync dist "s3://${{ vars.FRONTEND_BUCKET }}" --delete --exclude "assets/*" \
             --cache-control "no-cache"
           aws cloudfront create-invalidation --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" \
-            --paths "/index.html" "/" > /dev/null
+            --paths "/index.html" "/" "/prerendered/*" "/robots.txt" "/sitemap.xml" > /dev/null
 
       - name: Summary
         run: |
