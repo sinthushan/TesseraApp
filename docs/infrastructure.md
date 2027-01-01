@@ -155,9 +155,11 @@ the edge to Canada without being stored.
   `X-Robots-Tag: noindex, nofollow` to every frontend response not on the public site, so
   customers' names don't appear in search results. It's a header rather than a robots.txt block
   because a crawler has to fetch a page to see "noindex".
-- **Google Search Console** uses a Domain property verified by DNS: set
-  `google_site_verification` in `prod.tfvars` to the `google-site-verification=...` value, then
-  plan and apply. Submit `https://tesserari.com/sitemap.xml` there once it's verified.
+- **Google Search Console** has a Domain property for tesserari.com, verified by the
+  `google-site-verification=...` TXT record on the bare domain. That record was added by hand in
+  Cloudflare when Google Workspace was set up and isn't in Terraform; Workspace and Search Console
+  both rely on it, so don't delete it. The sitemap to submit there is
+  `https://tesserari.com/sitemap.xml`.
 - Check locally: `npm run build && node scripts/csp-preview.mjs`, then
   `http://tessera.localhost:4173/privacy` (prerendered, production CSP).
 

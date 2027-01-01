@@ -636,15 +636,3 @@ resource "cloudflare_dns_record" "dmarc" {
   ttl     = 1
   comment = "Tessera: DMARC (also covers Google Workspace mail)"
 }
-
-# Proves to Google Search Console that we own the domain (a "Domain" property). Public by
-# design; created only once var.google_site_verification is set.
-resource "cloudflare_dns_record" "google_site_verification" {
-  count   = var.google_site_verification == "" ? 0 : 1
-  zone_id = local.zone_id
-  name    = var.domain
-  type    = "TXT"
-  content = "\"${var.google_site_verification}\""
-  ttl     = 1
-  comment = "Tessera: Google Search Console verification"
-}
