@@ -79,10 +79,13 @@ def test_team_space_request_flow(sso_company, fake_idp, seat_syncs):
 
     pending = sso_company.get("/api/admin/team-space-requests").json()
     assert [r["name"] for r in pending] == ["Operations"]
+    syncs_before = len(seat_syncs)
     approved = sso_company.post(
         f"/api/admin/team-space-requests/{created.json()['id']}/approve", json={"acronym": "OPX"}
     )
     assert approved.status_code == 200 and approved.json()["acronym"] == "OPX"
+    # The requester is now a team member, so the company's billed seats are re-synced.
+    assert len(seat_syncs) == syncs_before + 1
 
     spaces = person.get("/api/team-spaces/mine").json()
     assert spaces == [

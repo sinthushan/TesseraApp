@@ -241,6 +241,7 @@ def approve_team_space_request(
     body: ApproveSpaceIn | None = None,
     admin: User = Depends(require_company_admin),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> dict[str, str]:
     try:
         space = access.approve_team_space(
@@ -249,6 +250,7 @@ def approve_team_space_request(
     except (access.AccessError, access.NotFound) as exc:
         raise _http(exc) from exc
     db.commit()
+    try_sync_seat_count(tenant)  # the requester joins the new team as its admin
     return {"status": "approved", "team_space_id": str(space.id), "acronym": space.acronym}
 
 

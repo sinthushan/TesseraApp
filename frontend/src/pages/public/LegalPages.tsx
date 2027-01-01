@@ -5,7 +5,7 @@ import PublicFrame from '../../components/PublicFrame'
 /** The privacy policy and terms of service (tesserari.com/privacy, /terms). Stripe's hosted
  *  billing pages link here. When the text changes, update UPDATED. */
 
-const UPDATED = 'December 31, 2026'
+const UPDATED = 'January 1, 2027'
 const PRIVACY_EMAIL = 'admin@tesserari.com'
 
 function LegalPage({ title, children }: { title: string; children: ReactNode }) {
@@ -51,6 +51,7 @@ export function PrivacyPage() {
           <List.Item>What your company's people write and upload: tickets, form answers, comments and files.</List.Item>
           <List.Item>Activity needed to run and secure the service: sign-ins, the history of changes to each ticket, and technical logs (IP address, browser, times).</List.Item>
           <List.Item>Billing details for the company (company name, billing contact, payment card), handled by Stripe.</List.Item>
+          <List.Item>If you ask for a pilot: your name, work email, company, its size and anything you tell us, used only to set up the pilot and reply to you, and deleted on request.</List.Item>
         </List>
       </Section>
       <Section title="How it is used">
@@ -130,8 +131,9 @@ export function TermsPage() {
       </Section>
       <Section title="Fees">
         <Text>
-          Tessera is billed monthly in Canadian dollars for each active user, plus each API key, as shown when
-          subscribing; taxes are extra. Changes in users or keys are prorated. A pilot is free until the date
+          Tessera is billed monthly in Canadian dollars for each person in at least one team (the people who
+          work requests; people who only make requests aren't billed), plus each API key, as shown when
+          subscribing; taxes are extra. Changes in team members or keys are prorated. A pilot is free until the date
           agreed with Tessera; after it, the customer subscribes to keep using Tessera.
         </Text>
       </Section>

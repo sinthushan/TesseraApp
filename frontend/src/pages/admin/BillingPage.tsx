@@ -2,6 +2,7 @@ import { Alert, Button, Stack, Text, Title } from '@mantine/core'
 import { api } from '../../lib/api'
 import { longDate, useAuth } from '../../lib/authContext'
 import { PRICE_PER_KEY, type ApiKeyInfo } from '../../lib/apiKeys'
+import { PRICE_PER_WORKER } from '../../lib/pricing'
 import { runAction, useApiResource } from '../../lib/useApiAction'
 
 export default function BillingPage() {
@@ -29,8 +30,10 @@ export default function BillingPage() {
       {status === 'past_due' && <Alert color="orange">Your last payment failed. Update your card to avoid losing access.</Alert>}
       {status === 'canceled' && <Alert color="red">Your subscription is canceled. Members can't use Tessera until it's renewed.</Alert>}
       <Text>
-        Tessera is billed monthly for each active user. Approving someone adds a seat; deactivating
-        someone removes it, and Stripe adjusts the charge for the rest of the month.
+        Tessera is billed monthly, {PRICE_PER_WORKER} for each person in at least one team (the people who
+        work requests). Everyone who only makes requests is free. Adding someone to their first team adds
+        a seat; taking them out of their last team, or deactivating them, removes it, and Stripe adjusts
+        the charge for the rest of the month.
       </Text>
       <Text>
         API keys are {PRICE_PER_KEY} a month each, from approval until they're revoked.{' '}

@@ -36,6 +36,7 @@ export default defineConfig({
         TESSERA_PUBLIC_BASE_URL: `http://tessera.localhost:${WEB_PORT}`,
         TESSERA_BASE_DOMAIN: 'tessera.localhost',
         TESSERA_EMAIL_BACKEND: 'smtp',
+        TESSERA_SALES_EMAIL: 'sales@tessera.localhost', // pilot requests (marketing.spec.ts)
         TESSERA_SMTP_HOST: 'localhost',
         TESSERA_SMTP_PORT: '1025',
         // Payment is simulated with a signed webhook (see the spec); no Stripe calls are made.

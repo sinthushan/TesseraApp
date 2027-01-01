@@ -63,13 +63,13 @@ export function headTags(page: PageMeta, domain: string): string {
         operatingSystem: 'Web browser',
         offers: {
           '@type': 'Offer',
-          price: '100',
+          price: '29',
           priceCurrency: 'CAD',
           priceSpecification: {
             '@type': 'UnitPriceSpecification',
-            price: '100',
+            price: '29',
             priceCurrency: 'CAD',
-            unitText: 'per user per month',
+            unitText: 'per person who works requests, per month; requesters are free',
           },
         },
       },

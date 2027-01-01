@@ -56,6 +56,23 @@ class TenantDomain(PublicBase):
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("public.tenants.id"))
 
 
+class PilotRequest(PublicBase):
+    """Someone asking for a free pilot from the public site. Tessera staff follow up and
+    create the pilot with `python -m app.pilot.remote create`."""
+
+    __tablename__ = "pilot_requests"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    company: Mapped[str] = mapped_column(String(200))
+    company_size: Mapped[str] = mapped_column(String(16))
+    message: Mapped[str | None] = mapped_column(String(1000))
+    ip_address: Mapped[str | None] = mapped_column(String(45), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class SignupVerification(PublicBase):
     """A one-time code emailed to someone signing up. Only the code's hash is stored."""
 

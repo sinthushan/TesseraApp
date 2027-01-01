@@ -1,10 +1,16 @@
 import { Anchor, Box, Button, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import type { CSSProperties } from 'react'
+import { PILOT_DAYS, PRICE_PER_WORKER } from '../../lib/pricing'
 import { teamColor } from '../../lib/teamColor'
 import PublicFrame from '../../components/PublicFrame'
 import { BRAND } from '../../theme'
 
-const PILOT_MAIL = 'mailto:admin@tesserari.com?subject=A%20Tessera%20pilot%20for%20our%20teams'
+/** What a company pays. The number is the point; the notes say who it covers. */
+const PRICES = [
+  { amount: PRICE_PER_WORKER, unit: 'per person who works requests, per month', note: 'Anyone in a team that receives requests.' },
+  { amount: 'Free', unit: 'for everyone who only makes requests', note: 'The rest of the company files and follows requests at no cost.' },
+  { amount: `${PILOT_DAYS} days`, unit: 'free pilot to start', note: 'No card, nothing to install, and help setting up your first teams.' },
+]
 
 /** Example tickets for the hero: five teams' requests, set like tiles. The gilt one is the
  *  point of the product, a request that arrived with everything the team needed. */
@@ -87,7 +93,7 @@ export default function LandingPage() {
             handles and what it needs to know, so work starts on the first message, not the fifth.
           </Text>
           <Group gap="lg" mt={4}>
-            <Button component="a" href={PILOT_MAIL} size="md">Ask about a pilot</Button>
+            <Button component="a" href="/pilot" size="md">Start a free {PILOT_DAYS}-day pilot</Button>
             <Anchor href="/data-locations" fw={500}>Your data stays in Canada</Anchor>
           </Group>
         </Stack>
@@ -105,6 +111,24 @@ export default function LandingPage() {
             </Box>
           ))}
         </SimpleGrid>
+      </Box>
+
+      <Box mt={{ base: 64, sm: 88 }} pt={40} style={{ borderTop: `1px solid ${BRAND.grout}` }}>
+        <Title order={2} c={BRAND.lapis} mb={8}>Pay for the people who do the work</Title>
+        <Text c="gray.8" lh={1.6} maw={620} mb={32}>
+          Most of a company only makes requests, so they use Tessera free. Single sign-on, reports and
+          data kept in Canada are included. API access is CA$50 a month per key.
+        </Text>
+        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing={{ base: 28, sm: 40 }}>
+          {PRICES.map((p) => (
+            <Box key={p.unit} maw={340}>
+              <Text fw={800} fz={36} lh={1} c={BRAND.lapis} className="tabular">{p.amount}</Text>
+              <Text fw={650} mt={8} c={BRAND.lapis}>{p.unit}</Text>
+              <Text c="gray.7" mt={6} lh={1.55}>{p.note}</Text>
+            </Box>
+          ))}
+        </SimpleGrid>
+        <Button component="a" href="/pilot" size="md" mt={36}>Start a free {PILOT_DAYS}-day pilot</Button>
       </Box>
     </PublicFrame>
   )
