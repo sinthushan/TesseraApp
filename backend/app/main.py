@@ -16,6 +16,7 @@ from app.core.config import get_settings
 from app.core.proxy import TrustedProxyMiddleware
 from app.notifications.routes import router as notifications_router
 from app.public.models import Tenant
+from app.public.pilot_requests import router as pilot_requests_router
 from app.public.signup import router as signup_router
 from app.reports.routes import router as reports_router
 from app.teams.routes import router as teams_router
@@ -29,6 +30,7 @@ app.add_middleware(TrustedProxyMiddleware)
 app.add_middleware(BodyLimitMiddleware)  # outermost: refuses before anything reads
 for router in (
     signup_router,
+    pilot_requests_router,
     billing_router,
     auth_router,
     admin_router,

@@ -41,7 +41,7 @@ the edge to Canada without being stored.
 | `TESSERA_BASE_DOMAIN` | `tesserari.com` |
 | `TESSERA_PUBLIC_BASE_URL` | `https://tesserari.com` |
 | `TESSERA_DATABASE_URL` | RDS endpoint, `sslmode=require` |
-| `TESSERA_STRIPE_*` | Live keys, the per-seat price ID, the API key price ID (`TESSERA_STRIPE_API_KEY_PRICE_ID`, CA$50 monthly, licensed, tax exclusive, on the same product as seats) and the portal configuration ID |
+| `TESSERA_STRIPE_*` | Live keys, the per-seat price ID (CA$29 monthly per person in a team space), the API key price ID (`TESSERA_STRIPE_API_KEY_PRICE_ID`, CA$50 monthly, licensed, tax exclusive, on the same product as seats) and the portal configuration ID |
 | `TESSERA_API_CALLS_PER_MINUTE` | `600` (default). Automation API calls allowed per company per minute, across all its keys and app servers. |
 | `TESSERA_KMS_KEY_ID` | `alias/tessera-secrets` (in ca-central-1). The task role needs `kms:GenerateDataKey` and `kms:Decrypt` on that key only, with the condition `kms:EncryptionContextKeys = tessera`. |
 | `TESSERA_STORAGE_BACKEND` | `s3` (`local`, the default, writes to `TESSERA_LOCAL_STORAGE_DIR` for dev, tests and CI). |

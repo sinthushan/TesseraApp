@@ -95,7 +95,7 @@ def test_seat_reconciliation_repairs_drift_and_one_failure_does_not_stop_the_res
     org, company_client, fake_stripe
 ):
     bravo = company_client("Bravo")
-    fake_stripe.add_subscription("sub_acme", quantity=1)  # drifted: Acme has 6 active users
+    fake_stripe.add_subscription("sub_acme", quantity=1)  # drifted: 4 people work in teams
     fake_stripe.subscriptions["sub_bravo"] = {  # no seat item: sync raises LookupError
         "id": "sub_bravo", "status": "active",
         "items": {"data": [{"id": "si_other", "quantity": 1, "price": {"id": "price_other"}}]},
@@ -107,7 +107,7 @@ def test_seat_reconciliation_repairs_drift_and_one_failure_does_not_stop_the_res
 
     assert reconcile_seats(datetime.now(UTC)) >= 1
 
-    assert {"item": "si_sub_acme", "quantity": 6, "proration_behavior": "create_prorations",
+    assert {"item": "si_sub_acme", "quantity": 4, "proration_behavior": "create_prorations",
             "api_key": "sk_test_fake"} in fake_stripe.modified
     assert not any(m["item"] == "si_other" for m in fake_stripe.modified)
 

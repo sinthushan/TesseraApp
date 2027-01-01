@@ -34,8 +34,10 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_use_tls: bool = False
     email_from: str = "Tessera <no-reply@tessera.localhost>"
+    # Where pilot requests from the public site are emailed. Empty: they're only saved.
+    sales_email: str = ""
 
-    # Stripe (test-mode keys locally). Price = per active user per month.
+    # Stripe (test-mode keys locally). Price = per billable user (active, in a team) per month.
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_id: str = ""

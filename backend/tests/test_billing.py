@@ -19,7 +19,7 @@ from app.core.config import get_settings
 from app.core.db import PublicSession, tenant_session
 from app.main import app
 from app.public.models import StripeEvent, Tenant, TenantStatus
-from app.tenant.models import User, UserStatus
+from app.tenant.models import TeamMembership, TeamSpace, User, UserStatus
 
 WEBHOOK_SECRET = "whsec_test_fake"
 
@@ -219,9 +219,8 @@ def test_subscription_event_repairs_seat_count(client, fake_stripe):
     slug, sub_id = _new_company(client, fake_stripe)
     tenant = _tenant_by_slug(slug)
     assert tenant is not None
-    with tenant_session(tenant.schema_name) as db, db.begin():
-        db.add(User(email=f"b@{slug}.example", display_name="B", status=UserStatus.ACTIVE))
-    # Stripe still says 1 seat: the sync after approval failed earlier.
+    _add_team_members(tenant.schema_name, f"b1@{slug}.example", f"b2@{slug}.example")
+    # Stripe still says 1 seat: the sync after the team change failed earlier.
 
     _post_event(client, _subscription_event("customer.subscription.updated", sub_id, slug,
                                             stale_status="active"))
@@ -266,26 +265,44 @@ def test_paid_invoice_restores_active_status(client, fake_stripe):
 # ---------- seat sync ----------
 
 
+def _add_team_members(schema_name: str, *emails: str, status=UserStatus.ACTIVE) -> None:
+    """Active people in a team space: the people a company pays for."""
+    with tenant_session(schema_name) as db, db.begin():
+        space = db.query(TeamSpace).filter_by(acronym="SEAT").one_or_none()
+        if space is None:
+            space = TeamSpace(name="Seat team", acronym="SEAT")
+            db.add(space)
+            db.flush()
+        for email in emails:
+            user = User(email=email, display_name=email.split("@")[0], status=status)
+            db.add(user)
+            db.flush()
+            db.add(TeamMembership(team_space_id=space.id, user_id=user.id))
+
+
 def _company_with_subscription(make_company, sub_id: str) -> Tenant:
     tenant = make_company("Seats")
     with PublicSession.begin() as s:
         s.get_one(Tenant, tenant.id).stripe_subscription_id = sub_id
+    _add_team_members(tenant.schema_name, f"a-{sub_id}@seats.example", f"b-{sub_id}@seats.example")
+    # Not billed: someone who only makes requests, and a pending team member.
     with tenant_session(tenant.schema_name) as db, db.begin():
-        db.add(User(email=f"a-{sub_id}@seats.example", display_name="A",
+        db.add(User(email=f"r-{sub_id}@seats.example", display_name="R",
                     status=UserStatus.ACTIVE))
-        db.add(User(email=f"p-{sub_id}@seats.example", display_name="P",
-                    status=UserStatus.PENDING))
+    _add_team_members(tenant.schema_name, f"p-{sub_id}@seats.example", status=UserStatus.PENDING)
     with PublicSession() as s:
         return s.get_one(Tenant, tenant.id)
 
 
-def test_seat_sync_sets_quantity_to_active_users(make_company, fake_stripe):
+def test_seat_sync_bills_only_people_in_a_team(make_company, fake_stripe):
     tenant = _company_with_subscription(make_company, "sub_seats")
     fake_stripe.add_subscription("sub_seats", quantity=1)
 
     quantity = sync_seat_count(tenant)
 
-    assert quantity == 2  # founding admin + one active user; pending users aren't billed
+    # The two active team members. Not the founding admin or the requester (in no team),
+    # and not the pending member.
+    assert quantity == 2
     assert fake_stripe.modified == [
         {"item": "si_sub_seats", "quantity": 2, "proration_behavior": "create_prorations",
          "api_key": get_settings().stripe_secret_key}
@@ -312,6 +329,31 @@ def test_seat_sync_skips_stripe_when_count_unchanged(make_company, fake_stripe):
 
     assert sync_seat_count(tenant) == 2
     assert fake_stripe.modified == []
+
+
+def test_company_with_no_team_members_pays_for_one(make_company, fake_stripe):
+    tenant = make_company("Nobody works yet")
+    with PublicSession.begin() as s:
+        s.get_one(Tenant, tenant.id).stripe_subscription_id = "sub_min"
+    fake_stripe.add_subscription("sub_min", quantity=3)
+    with PublicSession() as s:
+        tenant = s.get_one(Tenant, tenant.id)
+
+    assert sync_seat_count(tenant) == 1
+
+
+def test_person_in_two_teams_is_billed_once(make_company, fake_stripe):
+    tenant = _company_with_subscription(make_company, "sub_twice")
+    fake_stripe.add_subscription("sub_twice", quantity=2)
+    with tenant_session(tenant.schema_name) as db, db.begin():
+        other = TeamSpace(name="Second team", acronym="TWO")
+        db.add(other)
+        db.flush()
+        seat_team = db.query(TeamSpace).filter_by(acronym="SEAT").one()
+        for m in db.query(TeamMembership).filter_by(team_space_id=seat_team.id).all():
+            db.add(TeamMembership(team_space_id=other.id, user_id=m.user_id))
+
+    assert sync_seat_count(tenant) == 2  # A and B are in both teams and count once each
 
 
 def test_stripe_outage_does_not_fail_admin_action(make_company, fake_stripe):

@@ -14,6 +14,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.auth.sessions import require_active_user
+from app.billing.stripe_service import try_sync_seat_count
+from app.public.models import Tenant
 from app.teams import members, statuses, ticket_types
 from app.teams.forms import MAX_FIELDS, FormDefinition, FormField, validate_answers
 from app.teams.permissions import (
@@ -22,7 +24,7 @@ from app.teams.permissions import (
     require_team_member,
     team_context,
 )
-from app.tenant.context import get_tenant_db
+from app.tenant.context import get_tenant, get_tenant_db
 from app.tenant.models import SlaClockStart, TeamRole, TicketType, User, UserStatus
 
 router = APIRouter(prefix="/api")
@@ -92,12 +94,14 @@ def add_member(
     body: MemberIn,
     ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> dict[str, str]:
     try:
         members.add_member(db, ctx.space, body.user_id, ctx.user, body.role)
     except members.MembershipError as exc:
         raise _bad_request(exc) from exc
     db.commit()
+    try_sync_seat_count(tenant)  # team members are the people billed
     return {"status": "added"}
 
 
@@ -127,6 +131,7 @@ def remove_member(
     user_id: uuid.UUID,
     ctx: TeamContext = Depends(require_team_manager),  # noqa: B008
     db: Session = Depends(get_tenant_db),  # noqa: B008
+    tenant: Tenant = Depends(get_tenant),  # noqa: B008
 ) -> dict[str, str]:
     try:
         members.remove_from_team(db, ctx.space, user_id, ctx.user)
@@ -135,6 +140,7 @@ def remove_member(
     except members.MembershipError as exc:
         raise _bad_request(exc) from exc
     db.commit()
+    try_sync_seat_count(tenant)  # leaving their last team makes them free
     return {"status": "removed"}
 
 

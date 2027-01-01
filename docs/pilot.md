@@ -77,6 +77,15 @@ change to the task settings (`infra/prod/ecs.tf`) goes live with the next deploy
 
 ## Running a pilot company
 
+### Pilot requests from the public site
+
+The home page's main button leads to `/pilot`, a short form (name, work email, company, size,
+optional note). Each request is saved in `public.pilot_requests` and emailed to
+`TESSERA_SALES_EMAIL` (production: the `ops_email` Terraform variable) with the `create`
+command to run. Nothing is sent to the person who filled in the form: reply to them yourself,
+then create the pilot below (30 days, as the page promises). Personal email domains are
+refused, and repeat requests are limited to 5 an hour per IP address and 3 a day per email.
+
 Run them from your machine, in `backend/` with its dev environment (`pip install -e
 ".[dev]"`) and signed in (`aws login --profile tessera-prod`). `python -m app.pilot.remote`
 checks the arguments, then runs `python -m app.pilot …` as a one-off task from the live

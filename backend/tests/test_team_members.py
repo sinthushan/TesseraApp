@@ -161,3 +161,28 @@ def test_team_routes_reject_another_companys_session(team, company_client):
     assert other.get(f"/api/teams/{space}").status_code == 401
     added = other.post(f"/api/teams/{space}/members", json={"user_id": ids["max"]})
     assert added.status_code == 401
+
+
+def test_joining_or_leaving_a_team_resyncs_billed_seats(team, monkeypatch):
+    """Team members are the people a company pays for, so both changes update Stripe."""
+    c, space, ids = team
+    synced = []
+    monkeypatch.setattr("app.teams.routes.try_sync_seat_count",
+                        lambda tenant: synced.append(tenant.slug))
+    tess = c.as_user("tess@acme.example")
+
+    tess.post(f"/api/teams/{space}/members", json={"user_id": ids["max"]})
+    tess.delete(f"/api/teams/{space}/members/{ids['max']}")
+
+    assert synced == [c.tenant.slug, c.tenant.slug]
+
+
+def test_a_refused_change_does_not_touch_billing(team, monkeypatch):
+    c, space, ids = team
+    synced = []
+    monkeypatch.setattr("app.teams.routes.try_sync_seat_count",
+                        lambda tenant: synced.append(tenant.slug))
+    tess = c.as_user("tess@acme.example")
+
+    assert tess.post(f"/api/teams/{space}/members", json={"user_id": ids["pam"]}).status_code == 400
+    assert synced == []

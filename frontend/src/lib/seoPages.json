@@ -2,12 +2,17 @@
   {
     "path": "/",
     "title": "Tessera: ticketing for the teams inside your company",
-    "description": "Tessera routes requests between the teams inside a company. Each team sets out what it handles and what it needs to know, so work starts on the first message. Data stays in Canada."
+    "description": "Tessera routes requests between the teams inside a company, with a request form for each team so work starts on the first message. CA$29 per person who works requests; requesters are free. Data stays in Canada."
+  },
+  {
+    "path": "/pilot",
+    "title": "Try Tessera free for 30 days | Tessera",
+    "description": "Start a free 30-day Tessera pilot: no card, nothing to install, and help setting up your first two teams and their request forms. Your data stays in Canada."
   },
   {
     "path": "/signup",
     "title": "Start using Tessera | Tessera",
-    "description": "Set up Tessera for your company in a few minutes: CA$100 per user per month, single sign-on included, with every company's data stored in Canada."
+    "description": "Set up Tessera for your company: CA$29 a month for each person who works requests, and everyone who only makes requests is free. Single sign-on included; data stored in Canada."
   },
   {
     "path": "/data-locations",

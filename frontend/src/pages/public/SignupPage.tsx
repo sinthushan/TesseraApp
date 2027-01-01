@@ -3,6 +3,7 @@ import PublicFrame from '../../components/PublicFrame'
 import { useDebouncedValue } from '@mantine/hooks'
 import { useEffect, useState } from 'react'
 import { api, BASE_DOMAIN } from '../../lib/api'
+import { PRICE_PER_WORKER } from '../../lib/pricing'
 import { runAction } from '../../lib/useApiAction'
 
 /** Self-serve sign-up: work email -> emailed code -> company details -> Stripe Checkout. */
@@ -93,7 +94,7 @@ export default function SignupPage() {
               <Button loading={busy} disabled={!companyName || !slug || !adminName || !!slugMessage} onClick={checkout}>
                 Continue to payment
               </Button>
-              <Text size="xs" c="dimmed">Billed monthly per active user. Payment is handled by Stripe.</Text>
+              <Text size="xs" c="dimmed">{PRICE_PER_WORKER} a month for each person who works requests; people who only make requests are free. Payment is handled by Stripe.</Text>
             </Stack>
           </Stepper.Step>
         </Stepper>

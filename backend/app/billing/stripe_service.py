@@ -28,7 +28,7 @@ from app.core.db import PublicSession, tenant_session
 from app.core.email import send_email
 from app.public.models import Tenant
 from app.public.provisioning import NewCompany, provision_tenant
-from app.tenant.models import User, UserRole, UserStatus
+from app.tenant.models import TeamMembership, User, UserRole, UserStatus
 
 log = logging.getLogger(__name__)
 
@@ -107,7 +107,7 @@ def create_subscribe_session(tenant: Tenant, admin_email: str,
     from app.api_access.service import billable_key_count
 
     settings = get_settings()
-    seats = max(1, active_user_count(tenant.schema_name))
+    seats = max(1, billable_user_count(tenant.schema_name))
     with tenant_session(tenant.schema_name) as db:
         keys = billable_key_count(db)
     hour = int((now or datetime.now(UTC)).timestamp()) // 3600
@@ -281,11 +281,15 @@ def _email_admins_payment_failed(tenant: Tenant) -> None:
 # ---------- seats ----------
 
 
-def active_user_count(schema_name: str) -> int:
+def billable_user_count(schema_name: str) -> int:
+    """The people a company pays for: active users who belong to at least one team space,
+    i.e. who work requests. People who only make requests are free."""
     with tenant_session(schema_name) as db:
         return (
             db.scalar(
-                select(func.count()).select_from(User).where(User.status == UserStatus.ACTIVE)
+                select(func.count(func.distinct(TeamMembership.user_id)))
+                .join(User, User.id == TeamMembership.user_id)
+                .where(User.status == UserStatus.ACTIVE)
             )
             or 0
         )
@@ -301,14 +305,16 @@ def _seat_item(subscription: dict, price_id: str) -> dict:
 
 
 def sync_seat_count(tenant: Tenant) -> int | None:
-    """Set the Stripe seat quantity to the number of active users and return it.
+    """Set the Stripe seat quantity to the number of billable users (active people in a
+    team space, at least 1) and return it.
 
-    Called when a user is approved or deactivated, and on every subscription event. Setting
+    Called when team membership changes, when a user is deactivated, and on every
+    subscription event. Setting
     an absolute quantity is naturally idempotent, so repeating it is always safe."""
     settings = get_settings()
     if not tenant.stripe_subscription_id or not settings.stripe_secret_key:
         return None
-    quantity = max(active_user_count(tenant.schema_name), 1)
+    quantity = max(billable_user_count(tenant.schema_name), 1)
     subscription = _retrieve_subscription(tenant.stripe_subscription_id)
     item = _seat_item(subscription, settings.stripe_price_id)
     if item["quantity"] != quantity:

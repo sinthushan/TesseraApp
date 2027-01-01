@@ -71,7 +71,9 @@ Step by step:
 
 People sign in with an emailed code or their company's SSO (OIDC). Sign-up pays through Stripe
 Checkout; Stripe's `checkout.session.completed` webhook creates the company (a new schema,
-migrated) and emails the admin. Seats always equal active users. Tessera, not Stripe, is the
+migrated) and emails the admin. Seats equal the active users in at least one team space (the
+people who work requests, CA$29 each); requesters are free, and a company always pays for at
+least one. Tessera, not Stripe, is the
 seller (Managed Payments is off in code).
 
 ## Code reaches production through a reviewed pull request and an approved deploy

@@ -143,7 +143,12 @@ def checkout(monkeypatch):
 
 def test_subscribing_after_the_pilot(pilot, checkout, fake_stripe):
     slug = pilot.tenant.slug
+    # Billed: Max and Tess work requests (each admins a team). Not billed: Ray only makes them.
     pilot.add_user(f"max@{slug}.example", "Max")
+    pilot.add_user(f"tess@{slug}.example", "Tess")
+    pilot.add_user(f"ray@{slug}.example", "Ray")
+    pilot.make_team("Operations", "OPS", f"max@{slug}.example")
+    pilot.make_team("Finance", "FIN", f"tess@{slug}.example")
     pilot_command(["end", slug])
 
     resp = pilot.post("/api/admin/billing/subscribe")
