@@ -173,17 +173,79 @@ resource "aws_cloudfront_origin_access_control" "frontend" {
 # The app is a single-page app: any path that isn't a file is index.html. Done here rather
 # than with custom error responses, which would also turn the API's own 403s and 404s into
 # index.html.
+# The public pages prerendered by the frontend build. One list, shared with the build and the app.
+locals {
+  public_pages = [for p in jsondecode(file("${path.module}/../../frontend/src/lib/seoPages.json")) : p.path]
+}
+
+# Runs on every request for the frontend, before the cache:
+# - www.<domain> moves permanently to <domain> (one address for search engines);
+# - on the public site, a prerendered page gets its finished HTML from /prerendered/;
+# - company sites get their own robots.txt and no sitemap (the public site's are files in S3);
+# - every other path without a file extension gets the app shell, /index.html.
 resource "aws_cloudfront_function" "spa" {
   name    = "${local.name}-spa"
   runtime = "cloudfront-js-2.0"
   publish = true
   code    = <<-JS
+    var DOMAIN = '${var.domain}';
+    var PAGES = ${jsonencode(local.public_pages)};
+
+    function query(qs) {
+      var parts = [];
+      for (var key in qs) {
+        var v = qs[key];
+        if (v.multiValue) { for (var i = 0; i < v.multiValue.length; i++) parts.push(key + '=' + v.multiValue[i].value); }
+        else parts.push(key + '=' + v.value);
+      }
+      return parts.length ? '?' + parts.join('&') : '';
+    }
+
     function handler(event) {
       var request = event.request;
-      if (request.uri.indexOf('.') === -1) {
+      var host = request.headers.host ? request.headers.host.value.toLowerCase() : '';
+      var uri = request.uri;
+      if (host === 'www.' + DOMAIN) {
+        return { statusCode: 301, statusDescription: 'Moved Permanently',
+          headers: { location: { value: 'https://' + DOMAIN + uri + query(request.querystring) } } };
+      }
+      if (host === DOMAIN) {
+        var path = uri.length > 1 && uri.charAt(uri.length - 1) === '/' ? uri.slice(0, -1) : uri;
+        if (PAGES.indexOf(path) !== -1) {
+          request.uri = '/prerendered' + (path === '/' ? '' : path) + '/index.html';
+          return request;
+        }
+      } else if (uri === '/robots.txt') {
+        return { statusCode: 200, statusDescription: 'OK',
+          headers: { 'content-type': { value: 'text/plain; charset=utf-8' }, 'cache-control': { value: 'max-age=3600' } },
+          body: { encoding: 'text', data: 'User-agent: *\nDisallow: /api/\n' } };
+      } else if (uri === '/sitemap.xml') {
+        return { statusCode: 404, statusDescription: 'Not Found' };
+      }
+      if (uri.indexOf('.') === -1) {
         request.uri = '/index.html';
       }
       return request;
+    }
+  JS
+}
+
+# Runs on every frontend response: company sites (and any other address but the public site)
+# tell search engines not to index them, so customers' names never appear in search results.
+# A header rather than a robots.txt block: a crawler has to fetch a page to see "noindex".
+resource "aws_cloudfront_function" "noindex" {
+  name    = "${local.name}-noindex"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    var DOMAIN = '${var.domain}';
+
+    function handler(event) {
+      var host = event.request.headers.host ? event.request.headers.host.value.toLowerCase() : '';
+      if (host !== DOMAIN) {
+        event.response.headers['x-robots-tag'] = { value: 'noindex, nofollow' };
+      }
+      return event.response;
     }
   JS
 }
@@ -294,6 +356,10 @@ resource "aws_cloudfront_distribution" "main" {
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.spa.arn
+    }
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.noindex.arn
     }
   }
 
@@ -569,4 +635,16 @@ resource "cloudflare_dns_record" "dmarc" {
   content = "\"v=DMARC1; p=${var.dmarc_policy}; rua=mailto:${var.ops_email}\""
   ttl     = 1
   comment = "Tessera: DMARC (also covers Google Workspace mail)"
+}
+
+# Proves to Google Search Console that we own the domain (a "Domain" property). Public by
+# design; created only once var.google_site_verification is set.
+resource "cloudflare_dns_record" "google_site_verification" {
+  count   = var.google_site_verification == "" ? 0 : 1
+  zone_id = local.zone_id
+  name    = var.domain
+  type    = "TXT"
+  content = "\"${var.google_site_verification}\""
+  ttl     = 1
+  comment = "Tessera: Google Search Console verification"
 }

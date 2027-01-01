@@ -139,6 +139,28 @@ the edge to Canada without being stored.
 - **Baseline metrics.** Back-and-forth before work starts, setup time and continuity, in the
   reports and `python -m app.pilot report`.
 
+## Search engines
+
+- **Public pages are prerendered.** `npm run build` renders every page in
+  `frontend/src/lib/seoPages.json` (landing, sign-up, data locations, privacy, terms) to finished
+  HTML in `dist/prerendered/`, with its own title, description, canonical address and share image
+  (`public/og-image.png`); the home page also carries schema.org data (the product and its
+  CA$100/user/month price). The browser app then takes that HTML over (hydration). To add a
+  public page, add it to `seoPages.json`: the build, the sitemap and CloudFront all read that list.
+- **CloudFront decides by host** (`aws_cloudfront_function.spa` in `infra/prod/edge.tf`): the public
+  site gets the prerendered copies, `robots.txt` and `sitemap.xml` from S3; `www.` redirects to the
+  bare domain; company sites get the app shell, a robots.txt that only keeps crawlers off `/api/`,
+  and no sitemap.
+- **Company sites are never indexed:** `aws_cloudfront_function.noindex` adds
+  `X-Robots-Tag: noindex, nofollow` to every frontend response not on the public site, so
+  customers' names don't appear in search results. It's a header rather than a robots.txt block
+  because a crawler has to fetch a page to see "noindex".
+- **Google Search Console** uses a Domain property verified by DNS: set
+  `google_site_verification` in `prod.tfvars` to the `google-site-verification=...` value, then
+  plan and apply. Submit `https://tesserari.com/sitemap.xml` there once it's verified.
+- Check locally: `npm run build && node scripts/csp-preview.mjs`, then
+  `http://tessera.localhost:4173/privacy` (prerendered, production CSP).
+
 ## Local development
 
 ```bash

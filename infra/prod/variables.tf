@@ -14,6 +14,16 @@ variable "dmarc_policy" {
   }
 }
 
+variable "google_site_verification" {
+  description = "Google Search Console's TXT value for the domain (google-site-verification=...). Empty: no record."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.google_site_verification == "" || startswith(var.google_site_verification, "google-site-verification=")
+    error_message = "google_site_verification must start with google-site-verification=."
+  }
+}
+
 variable "ops_email" {
   description = "Where alarms are emailed (confirm the SNS subscription email after apply)."
   type        = string

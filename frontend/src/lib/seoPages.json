@@ -1,0 +1,27 @@
+[
+  {
+    "path": "/",
+    "title": "Tessera: ticketing for the teams inside your company",
+    "description": "Tessera routes requests between the teams inside a company. Each team sets out what it handles and what it needs to know, so work starts on the first message. Data stays in Canada."
+  },
+  {
+    "path": "/signup",
+    "title": "Start using Tessera | Tessera",
+    "description": "Set up Tessera for your company in a few minutes: CA$100 per user per month, single sign-on included, with every company's data stored in Canada."
+  },
+  {
+    "path": "/data-locations",
+    "title": "Where your data is stored | Tessera",
+    "description": "Every Tessera customer's data is stored in Canada, in AWS ca-central-1 (Montréal), in its own isolated database schema. See each service and what it holds."
+  },
+  {
+    "path": "/privacy",
+    "title": "Privacy policy | Tessera",
+    "description": "How Tessera collects, uses and protects personal information, where it is stored, and how to reach us about your data."
+  },
+  {
+    "path": "/terms",
+    "title": "Terms of service | Tessera",
+    "description": "The terms for using Tessera, the ticketing service for the teams inside a company."
+  }
+]
