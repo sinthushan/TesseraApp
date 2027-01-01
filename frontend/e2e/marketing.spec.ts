@@ -41,3 +41,23 @@ test('a personal email address is refused with a clear reason', async ({ page })
 
   await expect(page.getByRole('alert')).toHaveText('Please use your work email address.')
 })
+
+test('articles are listed, readable and lead to the pilot', async ({ page }) => {
+  await page.goto(WEB)
+  await page.getByRole('contentinfo').getByRole('link', { name: 'Articles' }).click()
+  await expect(page.getByRole('heading', { name: 'Articles', level: 1 })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Stop handling team requests by email' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Ticketing with Canadian data residency' }).click()
+  await expect(page).toHaveURL(/\/articles\/ticketing-canadian-data-residency$/)
+  await expect(page).toHaveTitle('Ticketing with Canadian data residency: what to ask | Tessera')
+  await expect(page.getByRole('heading', { name: 'Questions to ask any vendor' })).toBeVisible()
+
+  await page.getByRole('link', { name: 'Start a free 30-day pilot' }).click()
+  await expect(page).toHaveURL(/\/pilot$/)
+})
+
+test('an unknown article goes to the list', async ({ page }) => {
+  await page.goto(`${WEB}/articles/no-such-article`)
+  await expect(page).toHaveURL(/\/articles$/)
+})

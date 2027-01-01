@@ -28,5 +28,24 @@
     "path": "/terms",
     "title": "Terms of service | Tessera",
     "description": "The terms for using Tessera, the ticketing service for the teams inside a company."
+  },
+  {
+    "path": "/articles",
+    "title": "Articles on handling requests between teams | Tessera",
+    "description": "Practical notes on handling requests between the teams inside a company: request forms, ownership, response targets and keeping data in Canada."
+  },
+  {
+    "path": "/articles/stop-handling-team-requests-by-email",
+    "title": "Stop handling team requests by email: six steps | Tessera",
+    "heading": "Stop handling team requests by email",
+    "description": "Why requests to operations, finance and IT go wrong over email, and six practical steps to move them into forms with owners, statuses and response targets.",
+    "published": "2027-01-01"
+  },
+  {
+    "path": "/articles/ticketing-canadian-data-residency",
+    "title": "Ticketing with Canadian data residency: what to ask | Tessera",
+    "heading": "Ticketing with Canadian data residency",
+    "description": "What Canadian privacy rules say about where data is stored, every place a ticketing tool keeps your data, and the questions to ask vendors before you choose one.",
+    "published": "2027-01-01"
   }
 ]
