@@ -1,49 +1,49 @@
 [
   {
     "path": "/",
-    "title": "Tessera: ticketing for the teams inside your company",
-    "description": "Tessera routes requests between the teams inside a company, with a request form for each team so work starts on the first message. CA$29 per person who works requests; requesters are free. Data stays in Canada."
+    "title": "Tesserari: ticketing for the teams inside your company",
+    "description": "Tesserari routes requests between the teams inside a company, with a request form for each team so work starts on the first message. CA$29 per person who works requests; requesters are free. Data stays in Canada."
   },
   {
     "path": "/pilot",
-    "title": "Try Tessera free for 30 days | Tessera",
-    "description": "Start a free 30-day Tessera pilot: no card, nothing to install, and help setting up your first two teams and their request forms. Your data stays in Canada."
+    "title": "Try Tesserari free for 30 days | Tesserari",
+    "description": "Start a free 30-day Tesserari pilot: no card, nothing to install, and help setting up your first two teams and their request forms. Your data stays in Canada."
   },
   {
     "path": "/signup",
-    "title": "Start using Tessera | Tessera",
-    "description": "Set up Tessera for your company: CA$29 a month for each person who works requests, and everyone who only makes requests is free. Single sign-on included; data stored in Canada."
+    "title": "Start using Tesserari | Tesserari",
+    "description": "Set up Tesserari for your company: CA$29 a month for each person who works requests, and everyone who only makes requests is free. Single sign-on included; data stored in Canada."
   },
   {
     "path": "/data-locations",
-    "title": "Where your data is stored | Tessera",
-    "description": "Every Tessera customer's data is stored in Canada, in AWS ca-central-1 (Montréal), in its own isolated database schema. See each service and what it holds."
+    "title": "Where your data is stored | Tesserari",
+    "description": "Every Tesserari customer's data is stored in Canada, in AWS ca-central-1 (Montréal), in its own isolated database schema. See each service and what it holds."
   },
   {
     "path": "/privacy",
-    "title": "Privacy policy | Tessera",
-    "description": "How Tessera collects, uses and protects personal information, where it is stored, and how to reach us about your data."
+    "title": "Privacy policy | Tesserari",
+    "description": "How Tesserari collects, uses and protects personal information, where it is stored, and how to reach us about your data."
   },
   {
     "path": "/terms",
-    "title": "Terms of service | Tessera",
-    "description": "The terms for using Tessera, the ticketing service for the teams inside a company."
+    "title": "Terms of service | Tesserari",
+    "description": "The terms for using Tesserari, the ticketing service for the teams inside a company."
   },
   {
     "path": "/articles",
-    "title": "Articles on handling requests between teams | Tessera",
+    "title": "Articles on handling requests between teams | Tesserari",
     "description": "Practical notes on handling requests between the teams inside a company: request forms, ownership, response targets and keeping data in Canada."
   },
   {
     "path": "/articles/stop-handling-team-requests-by-email",
-    "title": "Stop handling team requests by email: six steps | Tessera",
+    "title": "Stop handling team requests by email: six steps | Tesserari",
     "heading": "Stop handling team requests by email",
     "description": "Why requests to operations, finance and IT go wrong over email, and six practical steps to move them into forms with owners, statuses and response targets.",
     "published": "2027-01-01"
   },
   {
     "path": "/articles/ticketing-canadian-data-residency",
-    "title": "Ticketing with Canadian data residency: what to ask | Tessera",
+    "title": "Ticketing with Canadian data residency: what to ask | Tesserari",
     "heading": "Ticketing with Canadian data residency",
     "description": "What Canadian privacy rules say about where data is stored, every place a ticketing tool keeps your data, and the questions to ask vendors before you choose one.",
     "published": "2027-01-01"

@@ -153,7 +153,7 @@ def test_refuses_a_profile_outside_canada_before_any_call(capsys):
 
     assert code == 2
     session.assert_done()
-    assert "Tessera runs only in ca-central-1" in capsys.readouterr().err
+    assert "Tesserari runs only in ca-central-1" in capsys.readouterr().err
 
 
 def test_a_typo_fails_before_touching_aws():

@@ -52,21 +52,21 @@ export function headTags(page: PageMeta, domain: string): string {
     `<meta name="description" content="${esc(page.description)}" />`,
     `<link rel="canonical" href="${esc(url)}" />`,
     `<meta property="og:type" content="${page.published ? 'article' : 'website'}" />`,
-    `<meta property="og:site_name" content="Tessera" />`,
+    `<meta property="og:site_name" content="Tesserari" />`,
     `<meta property="og:title" content="${esc(page.title)}" />`,
     `<meta property="og:description" content="${esc(page.description)}" />`,
     `<meta property="og:url" content="${esc(url)}" />`,
     `<meta property="og:image" content="${origin}/og-image.png" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="Tessera: ticketing for the teams inside your company" />`,
+    `<meta property="og:image:alt" content="Tesserari: ticketing for the teams inside your company" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
   ]
   const jsonLd = (data: unknown) =>
     // A data block, not a script: the browser never runs it, so the CSP doesn't apply.
     `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`
   if (page.published) {
-    const tessera = { '@type': 'Organization', name: 'Tessera', url: `${origin}/`, logo: `${origin}/logo.png` }
+    const tessera = { '@type': 'Organization', name: 'Tesserari', url: `${origin}/`, logo: `${origin}/logo.png` }
     tags.push(`<meta property="article:published_time" content="${esc(page.published)}" />`)
     tags.push(jsonLd({
       '@context': 'https://schema.org',
@@ -82,11 +82,11 @@ export function headTags(page: PageMeta, domain: string): string {
   }
   if (page.path === '/') {
     const data = [
-      { '@context': 'https://schema.org', '@type': 'Organization', name: 'Tessera', url: `${origin}/`, logo: `${origin}/logo.png` },
+      { '@context': 'https://schema.org', '@type': 'Organization', name: 'Tesserari', url: `${origin}/`, logo: `${origin}/logo.png` },
       {
         '@context': 'https://schema.org',
         '@type': 'SoftwareApplication',
-        name: 'Tessera',
+        name: 'Tesserari',
         url: `${origin}/`,
         description: page.description,
         applicationCategory: 'BusinessApplication',

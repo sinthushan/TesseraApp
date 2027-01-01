@@ -35,7 +35,7 @@ export default function TicketPage() {
     return (
       <Container size="md" py="xl">
         <Text>{error}</Text>
-        <Button component={Link} to="/" variant="subtle" mt="md">Back to Tessera</Button>
+        <Button component={Link} to="/" variant="subtle" mt="md">Back to Tesserari</Button>
       </Container>
     )
   }
@@ -48,7 +48,7 @@ export default function TicketPage() {
           <Title order={3} fw={400} lineClamp={1}>{data.title}</Title>
           <StatusBadge status={data.status} completed={data.completed} />
         </Group>
-        <Button component={Link} to="/" variant="subtle">Back to Tessera</Button>
+        <Button component={Link} to="/" variant="subtle">Back to Tesserari</Button>
       </Group>
       {data.access === 'summary' ? (
         <Alert color="gray" title="You can't open this ticket">
@@ -152,7 +152,7 @@ function via(name: string, key: unknown): string {
 }
 
 function eventText(e: TimelineEvent): string {
-  const who = via(e.actor?.display_name ?? 'Tessera', e.data.via_api_key)
+  const who = via(e.actor?.display_name ?? 'Tesserari', e.data.via_api_key)
   const d = e.data
   switch (e.kind) {
     case 'created':

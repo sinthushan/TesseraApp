@@ -22,7 +22,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from app.pilot.cli import CHANGES, build_parser
 
-REGION = "ca-central-1"  # Tessera's only Region (CLAUDE.md); refuses to run anywhere else
+REGION = "ca-central-1"  # Tesserari's only Region (CLAUDE.md); refuses to run anywhere else
 CLUSTER = "tessera"
 SERVICE = "tessera-app"  # its network settings are copied
 FAMILY = "tessera-migrate"
@@ -90,7 +90,7 @@ def run(
     try:
         if session.region_name != REGION:
             raise Refused(
-                f"The signed-in profile's Region is {session.region_name!r}; Tessera runs only "
+                f"The signed-in profile's Region is {session.region_name!r}; Tesserari runs only "
                 f"in {REGION}. Use AWS_PROFILE=tessera-prod."
             )
         account = session.client("sts").get_caller_identity()["Account"]

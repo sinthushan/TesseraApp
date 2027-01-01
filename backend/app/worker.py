@@ -1,4 +1,4 @@
-"""Tessera's background worker: `python -m app.worker` (add `--once` for a single pass).
+"""Tesserari's background worker: `python -m app.worker` (add `--once` for a single pass).
 
 Every TESSERA_WORKER_POLL_SECONDS it sends due ticket emails and reads virus-scan results
 (files can't be downloaded until then) for every active company. It also runs scheduled
@@ -137,9 +137,9 @@ def check_scans(now: datetime) -> int:
                 try:
                     send_email(user.email, f"Your file {filename} was removed",
                                f"Hi {user.display_name or user.email},\n\n"
-                               f"Tessera removed {filename}, which you uploaded, because {why}. "
+                               f"Tesserari removed {filename}, which you uploaded, because {why}. "
                                f"Nobody can download it. If you need to share it, upload a "
-                               f"clean copy.\n\n— Tessera\n")
+                               f"clean copy.\n\n— Tesserari\n")
                 except Exception:
                     worker_error("Couldn't tell the uploader about a blocked file in %s",
                                  tenant.slug)

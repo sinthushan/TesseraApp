@@ -25,7 +25,7 @@ INACTIVE_SUBSCRIPTION_STATUSES = frozenset({"canceled", "unpaid", "incomplete_ex
 
 
 def hash_token(token: str) -> str:
-    """SHA-256 of a secret token: what Tessera stores for session cookies and API keys."""
+    """SHA-256 of a secret token: what Tesserari stores for session cookies and API keys."""
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -99,14 +99,14 @@ def require_csrf(request: Request, principal: Principal = Depends(get_principal)
 def require_usable_subscription(tenant: Tenant = Depends(get_tenant)) -> Tenant:  # noqa: B008
     if tenant.subscription_status in INACTIVE_SUBSCRIPTION_STATUSES:
         raise HTTPException(
-            status_code=402, detail="Your company's Tessera subscription is inactive."
+            status_code=402, detail="Your company's Tesserari subscription is inactive."
         )
     from app.pilot.service import last_day, pilot_ended
 
     if pilot_ended(tenant):
         day = last_day(tenant)
         raise HTTPException(status_code=402, detail=(
-            f"Your company's Tessera pilot ended on {day:%B} {day.day}, {day.year}. "
+            f"Your company's Tesserari pilot ended on {day:%B} {day.day}, {day.year}. "
             "A company admin can subscribe under Admin → Billing."))
     return tenant
 

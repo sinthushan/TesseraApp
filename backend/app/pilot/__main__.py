@@ -1,4 +1,4 @@
-"""Tessera staff commands for pilot companies (usage: app/pilot/cli.py).
+"""Tesserari staff commands for pilot companies (usage: app/pilot/cli.py).
 
 In production, run them from your machine with ``python -m app.pilot.remote`` (docs/pilot.md).
 """

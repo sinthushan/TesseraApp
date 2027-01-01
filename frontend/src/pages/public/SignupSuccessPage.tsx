@@ -11,7 +11,7 @@ export default function SignupSuccessPage() {
         <Loader type="dots" />
         <Text>
           We're setting up your company now. You'll get an email shortly with the link to your
-          Tessera address. Sign in there with the same work email.
+          Tesserari address. Sign in there with the same work email.
         </Text>
       </Stack>
     </PublicFrame>

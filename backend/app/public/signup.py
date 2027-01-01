@@ -110,9 +110,9 @@ def start(body: StartRequest, request: Request) -> dict[str, str]:
 
     send_email(
         to=email,
-        subject="Your Tessera sign-up code",
-        body=f"Your Tessera code is {code}. It expires in 10 minutes.\n\n"
-        "If you didn't try to sign up for Tessera, you can ignore this email.",
+        subject="Your Tesserari sign-up code",
+        body=f"Your Tesserari code is {code}. It expires in 10 minutes.\n\n"
+        "If you didn't try to sign up for Tesserari, you can ignore this email.",
     )
     return {"status": "code_sent"}
 

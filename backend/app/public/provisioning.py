@@ -92,16 +92,16 @@ def _send_company_ready_email(tenant: Tenant, company: NewCompany) -> None:
     try:
         send_email(
             company.admin_email,
-            f"{tenant.name} is ready on Tessera",
+            f"{tenant.name} is ready on Tesserari",
             f"Hi {company.admin_name},\n\n"
-            f"Your company's Tessera space is ready:\n\n    {url}\n\n"
+            f"Your company's Tesserari space is ready:\n\n    {url}\n\n"
             f"Bookmark it. Sign in there with this email address ({company.admin_email}); "
             f"we'll send you a one-time code.\n\n"
             f"Next steps, from the admin console:\n"
             f"  1. Connect single sign-on, so your team can sign in with their work accounts.\n"
             f"  2. Set your business hours (SLA clocks use them).\n"
             f"  3. Approve people as they ask to join. Each active user is one billed seat.\n\n"
-            f"— Tessera\n",
+            f"— Tesserari\n",
         )
     except Exception:
         log.exception("Couldn't send the company-ready email for %s", tenant.slug)

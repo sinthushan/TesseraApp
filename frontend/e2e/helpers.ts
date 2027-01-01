@@ -98,7 +98,7 @@ export async function companyWithSso(founder: Page, request: APIRequestContext, 
   await enterCode(founder, codeIn(await nextEmail(request, adminEmail, 'code', seen)))
   await founder.getByRole('button', { name: 'Verify', exact: true }).last().click()
   await founder.getByLabel('Company name').fill('Acme')
-  await founder.getByLabel('Tessera address').fill(slug)
+  await founder.getByLabel('Tesserari address').fill(slug)
   await founder.getByLabel('Your name').fill('Ada')
   await founder.route('**/api/signup/checkout', (route) =>
     route.fulfill({ json: { checkout_url: `/signup/success?session_id=cs_e2e_${run}` } }),
@@ -108,7 +108,7 @@ export async function companyWithSso(founder: Page, request: APIRequestContext, 
   await deliverCheckoutCompleted(request, run, {
     email: adminEmail, email_domain: domain, company_name: 'Acme', slug, admin_name: 'Ada',
   })
-  await nextEmail(request, adminEmail, 'is ready on Tessera', seen)
+  await nextEmail(request, adminEmail, 'is ready on Tesserari', seen)
 
   await founder.goto(`${url}/login`)
   await founder.getByLabel('Work email').fill(adminEmail)

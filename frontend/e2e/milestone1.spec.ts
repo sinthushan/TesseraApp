@@ -34,7 +34,7 @@ test('a company goes from sign-up to an approved team space', async ({ browser, 
     await founder.getByRole('button', { name: 'Verify', exact: true }).last().click()
 
     await founder.getByLabel('Company name').fill('Acme')
-    await founder.getByLabel('Tessera address').fill(slug)
+    await founder.getByLabel('Tesserari address').fill(slug)
     await founder.getByLabel('Your name').fill('Ada')
 
     // Stand in for Stripe Checkout: keep the founder on our site, then send the webhook.
@@ -47,7 +47,7 @@ test('a company goes from sign-up to an approved team space', async ({ browser, 
       email: adminEmail, email_domain: domain, company_name: 'Acme', slug, admin_name: 'Ada',
     })
 
-    const welcome = await nextEmail(request, adminEmail, 'is ready on Tessera', seen)
+    const welcome = await nextEmail(request, adminEmail, 'is ready on Tesserari', seen)
     expect(welcome).toContain(companyUrl)
   })
 

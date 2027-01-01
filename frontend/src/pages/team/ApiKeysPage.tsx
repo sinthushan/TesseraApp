@@ -18,7 +18,7 @@ function SecretModal({ secret, keyName, onClose }: { secret: string; keyName: st
   return (
     <Modal opened onClose={onClose} title={`Secret for ${keyName}`} size="lg">
       <Stack>
-        <Alert color="orange">Copy it now. Tessera keeps only a fingerprint of it, so it can't be shown again.</Alert>
+        <Alert color="orange">Copy it now. Tesserari keeps only a fingerprint of it, so it can't be shown again.</Alert>
         <Group gap="xs" wrap="nowrap">
           <Code block style={{ flex: 1, wordBreak: 'break-all' }} aria-label="API secret">{secret}</Code>
           <CopyButton value={secret}>

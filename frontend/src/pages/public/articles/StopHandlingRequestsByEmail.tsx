@@ -84,7 +84,7 @@ export default function StopHandlingRequestsByEmail() {
         together, visible to the team and the person who asked.
       </P>
       <P>
-        This is the problem Tessera was built for: each team publishes its request types with the
+        This is the problem Tesserari was built for: each team publishes its request types with the
         fields it needs, requests arrive complete and owned, and the team can see how it's doing. If
         where your data is stored matters to you, read{' '}
         <Anchor href="/articles/ticketing-canadian-data-residency">what Canadian data residency means

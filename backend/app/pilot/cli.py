@@ -7,7 +7,7 @@ Kept free of app imports, so checking arguments needs no database or settings.
 import argparse
 from datetime import date
 
-USAGE = """Tessera staff commands for pilot companies.
+USAGE = """Tesserari staff commands for pilot companies.
 
     python -m app.pilot create --name "Acme" --slug acme --admin-email ada@acme.com \\
         --admin-name "Ada Lovelace" --until 2027-04-30

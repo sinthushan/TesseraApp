@@ -59,7 +59,7 @@ export default function SignupPage() {
 
   return (
     <PublicFrame size={560}>
-      <Title order={1} fz={36} mb="xs" style={{ letterSpacing: '-0.02em' }}>Start using Tessera</Title>
+      <Title order={1} fz={36} mb="xs" style={{ letterSpacing: '-0.02em' }}>Start using Tesserari</Title>
       <Text c="gray.7" mb="lg" maw={520}>
         Set up your company in a few minutes. Your data is stored in Canada (
         <Anchor href="/data-locations">see where</Anchor>). By signing up you agree to the{' '}
@@ -84,7 +84,7 @@ export default function SignupPage() {
             <Stack mt="md">
               <TextInput label="Company name" value={companyName} onChange={(e) => setCompanyName(e.currentTarget.value)} />
               <TextInput
-                label="Tessera address"
+                label="Tesserari address"
                 description={`Your team will sign in at ${slug || 'your-company'}.${BASE_DOMAIN}`}
                 value={slug}
                 onChange={(e) => setSlug(e.currentTarget.value.toLowerCase())}

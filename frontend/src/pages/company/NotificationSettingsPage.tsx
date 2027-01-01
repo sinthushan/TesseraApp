@@ -21,7 +21,7 @@ export default function NotificationSettingsPage() {
     <Container size="sm" py="xl">
       <Group justify="space-between" mb="md">
         <Title order={2}>Ticket emails</Title>
-        <Button component={Link} to="/" variant="subtle">Back to Tessera</Button>
+        <Button component={Link} to="/" variant="subtle">Back to Tesserari</Button>
       </Group>
       <Text c="dimmed" mb="lg">
         You get these emails about tickets you requested and tickets assigned to you. Changes made within a couple of

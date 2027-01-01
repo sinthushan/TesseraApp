@@ -1,4 +1,4 @@
-# Tessera infrastructure (Milestones 1–7)
+# Tesserari infrastructure (Milestones 1–7)
 
 Everything that stores customer data runs in **AWS `ca-central-1` (Montréal)**. The public
 data-locations page (`/data-locations` on the public site) must stay in sync with this file.
@@ -29,7 +29,7 @@ the edge to Canada without being stored.
 | Email | SES (SMTP interface) in ca-central-1 | `TESSERA_EMAIL_BACKEND=smtp`, SMTP credentials from Secrets Manager. Verify the sending domain with DKIM. |
 | Files | S3, SSE-KMS, private bucket (`tessera-files-<account>`), scanned by GuardDuty Malware Protection | Ticket attachments (`app/core/storage.py`), keyed `{company schema}/{attachment id}`. Block all public access; enable versioning and default SSE-KMS with the same key. Downloads go through the API (permission-checked, served as attachments with `nosniff` and a sandboxed CSP), never by public or presigned URL. |
 | Secrets | Secrets Manager + KMS | `tessera/*`: `TESSERA_SECRET_KEY`, the database URL (the app's own `tessera_app` role, which each deploy's `tessera-dbsetup` task creates or resets to match; RDS manages and rotates the master separately, and only that task can read it), Stripe keys, SMTP credentials. Created empty by Terraform and set by hand, so values never reach Terraform state. A customer-managed KMS key (`alias/tessera-secrets`) encrypts each company's SSO client secret (envelope encryption, `app/core/crypto.py`). |
-| DNS / TLS | Cloudflare DNS, ACM wildcard certs | `tesserari.com` (public site) and `*.tesserari.com` (one subdomain per company), registered at Cloudflare, whose registrar requires its DNS. Terraform adds only Tessera's records (`edge.tf`), all DNS-only: Cloudflare's proxy would put requests, ticket content included, through Cloudflare's network. DNS holds no customer data. CloudFront's certificate is in us-east-1 (required), the ALB's in ca-central-1. SES: DKIM, MAIL FROM `mail.tesserari.com`; one DMARC record for the domain, shared with Google Workspace mail, starting at `p=none`. |
+| DNS / TLS | Cloudflare DNS, ACM wildcard certs | `tesserari.com` (public site) and `*.tesserari.com` (one subdomain per company), registered at Cloudflare, whose registrar requires its DNS. Terraform adds only Tesserari's records (`edge.tf`), all DNS-only: Cloudflare's proxy would put requests, ticket content included, through Cloudflare's network. DNS holds no customer data. CloudFront's certificate is in us-east-1 (required), the ALB's in ca-central-1. SES: DKIM, MAIL FROM `mail.tesserari.com`; one DMARC record for the domain, shared with Google Workspace mail, starting at `p=none`. |
 | Monitoring | CloudWatch (logs kept 90 days, KMS-encrypted) + SNS email | Alarms: `worker_error` lines, failed ticket emails, overdue scans, no worker heartbeat for 15 minutes, API 5xx and health, database storage and CPU ([pilot.md](pilot.md#alarms)). |
 
 ## Production settings
@@ -66,7 +66,7 @@ the edge to Canada without being stored.
   scoped to DNS records only.)
 - **DMARC** is `quarantine` (`dmarc_policy`) since December 31, 2026: SES and Google
   Workspace both sign with DKIM. Aggregate reports go to the ops address; move to `reject`
-  once a few weeks of them show only Tessera and Workspace sending.
+  once a few weeks of them show only Tesserari and Workspace sending.
 - **Content-Security-Policy** comes from CloudFront (`edge.tf`, `content_security_policy`).
   Check a change against the production build with `frontend/scripts/csp-preview.mjs`.
 - **One NAT gateway.** If its zone fails, tasks lose outbound access (Stripe, SES, identity

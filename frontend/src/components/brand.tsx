@@ -26,7 +26,7 @@ export function TileMark({ size = 24, onDark = false }: { size?: number; onDark?
 }
 
 /** Mark plus name, as one link target where it's used. */
-export function Wordmark({ onDark = false, label = 'Tessera' }: { onDark?: boolean; label?: string }) {
+export function Wordmark({ onDark = false, label = 'Tesserari' }: { onDark?: boolean; label?: string }) {
   return (
     <Group gap={10} wrap="nowrap">
       <TileMark onDark={onDark} />

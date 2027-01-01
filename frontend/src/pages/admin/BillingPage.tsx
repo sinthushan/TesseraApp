@@ -28,9 +28,9 @@ export default function BillingPage() {
     <Stack maw={560}>
       <Title order={3}>Billing</Title>
       {status === 'past_due' && <Alert color="orange">Your last payment failed. Update your card to avoid losing access.</Alert>}
-      {status === 'canceled' && <Alert color="red">Your subscription is canceled. Members can't use Tessera until it's renewed.</Alert>}
+      {status === 'canceled' && <Alert color="red">Your subscription is canceled. Members can't use Tesserari until it's renewed.</Alert>}
       <Text>
-        Tessera is billed monthly, {PRICE_PER_WORKER} for each person in at least one team (the people who
+        Tesserari is billed monthly, {PRICE_PER_WORKER} for each person in at least one team (the people who
         work requests). Everyone who only makes requests is free. Adding someone to their first team adds
         a seat; taking them out of their last team, or deactivating them, removes it, and Stripe adjusts
         the charge for the rest of the month.
@@ -46,8 +46,8 @@ export default function BillingPage() {
         <>
           <Alert color={pilot.ended ? 'red' : 'blue'}>
             {pilot.ended
-              ? `Your pilot ended on ${longDate(pilot.last_day)}. Nobody can use Tessera until you subscribe. Your tickets and history are kept.`
-              : `You're on a free pilot until ${longDate(pilot.last_day)}. Subscribe any time to keep using Tessera after it; billing starts when you do.`}
+              ? `Your pilot ended on ${longDate(pilot.last_day)}. Nobody can use Tesserari until you subscribe. Your tickets and history are kept.`
+              : `You're on a free pilot until ${longDate(pilot.last_day)}. Subscribe any time to keep using Tesserari after it; billing starts when you do.`}
           </Alert>
           <Button onClick={subscribe} w="fit-content">Subscribe</Button>
           <Text size="xs" c="dimmed">Payment is taken by Stripe, for your active users and API keys as they are when you subscribe.</Text>

@@ -1,9 +1,14 @@
-# How Tessera works
+# How Tesserari works
 
-An overview for a developer joining the project: what Tessera is built with, how a request
+An overview for a developer joining the project: what Tesserari is built with, how a request
 moves through it, how code reaches production, and what it costs to run. The details live in
 [infrastructure.md](infrastructure.md) (every AWS piece and why) and [pilot.md](pilot.md)
 (first deploy, staff commands, alarms, restore test).
+
+The product was renamed from Tessera to Tesserari (to match tesserari.com) on 2027-01-01. Only
+what people see changed: the code, the repository, AWS resources, `TESSERA_*` settings, the
+database and the API's `Tessera-Act-As` header keep the old name, and renaming them would
+buy nothing.
 
 Customer data stays in Canada (AWS `ca-central-1`) throughout.
 
@@ -73,7 +78,7 @@ People sign in with an emailed code or their company's SSO (OIDC). Sign-up pays 
 Checkout; Stripe's `checkout.session.completed` webhook creates the company (a new schema,
 migrated) and emails the admin. Seats equal the active users in at least one team space (the
 people who work requests, CA$29 each); requesters are free, and a company always pays for at
-least one. Tessera, not Stripe, is the
+least one. Tesserari, not Stripe, is the
 seller (Managed Payments is off in code).
 
 ## Code reaches production through a reviewed pull request and an approved deploy
@@ -182,7 +187,7 @@ cd ../frontend && npm run lint && npm run build && npx playwright test
 ```
 
 Read next: `CLAUDE.md` (the project's hard rules), [infrastructure.md](infrastructure.md),
-[pilot.md](pilot.md), and `.claude/prds/tessera-ticketing.prd.md` (what Tessera is for and the
+[pilot.md](pilot.md), and `.claude/prds/tessera-ticketing.prd.md` (what Tesserari is for and the
 milestones so far).
 
 ## Five rules a new developer must not break

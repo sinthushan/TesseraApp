@@ -46,7 +46,7 @@ function PilotInvite() {
     <Box mt={48} pt={28} style={{ borderTop: `1px solid ${BRAND.grout}` }}>
       <Title order={2} fz={22} c={BRAND.lapis} mb={6}>Try it with two of your teams</Title>
       <Text c="gray.8" lh={1.6} mb={16}>
-        Tessera gives each team a request form and a shared queue, with your data kept in Canada. The
+        Tesserari gives each team a request form and a shared queue, with your data kept in Canada. The
         pilot is free for {PILOT_DAYS} days, and we help set up your first two teams.
       </Text>
       <Button component="a" href="/pilot">Start a free {PILOT_DAYS}-day pilot</Button>

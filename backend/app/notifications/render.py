@@ -24,7 +24,7 @@ def duration(seconds: int) -> str:
 
 
 def _name(user: User | None) -> str:
-    return (user.display_name or user.email) if user else "Tessera"
+    return (user.display_name or user.email) if user else "Tesserari"
 
 
 def _tz(db: Session) -> ZoneInfo:
@@ -99,7 +99,7 @@ def render(db: Session, recipient: User, ticket: Ticket, events: Sequence[Ticket
         subject = subject[: MAX_SUBJECT - 1] + "…"
 
     lines = [f"Hi {_name(recipient)},", "",
-             f"{ticket.code} · {ticket.title} ({team.name if team else 'Tessera'})", ""]
+             f"{ticket.code} · {ticket.title} ({team.name if team else 'Tesserari'})", ""]
     for e, phrase in zip(events, phrases, strict=True):
         at = e.created_at.astimezone(tz)
         stamp = f"{at:%b} {at.day}, {at:%H:%M}"

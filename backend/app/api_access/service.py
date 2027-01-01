@@ -2,7 +2,7 @@
 
 1. A team admin requests access for their team, naming the key ("Nightly import").
 2. A company admin approves: the key exists from then on and is billed monthly. Or rejects.
-3. A team admin of that team creates the secret and sees it once; Tessera keeps a hash.
+3. A team admin of that team creates the secret and sees it once; Tesserari keeps a hash.
    Rotating replaces the secret (the old one stops at once) without changing billing.
 4. A team admin or a company admin revokes the key: it stops at once and billing ends.
 

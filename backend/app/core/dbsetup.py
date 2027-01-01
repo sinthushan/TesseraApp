@@ -7,7 +7,7 @@ password, and hands it the database. It's safe to run again: an existing role ju
 its password reset to the one in the URL, so changing the app's password means changing
 the ``tessera/database-url`` secret and deploying.
 
-It reads only its own environment, not Tessera's settings, so it needs no other secret:
+It reads only its own environment, not Tesserari's settings, so it needs no other secret:
 
 - ``TESSERA_DATABASE_URL``: the app's URL, e.g.
   ``postgresql+psycopg://tessera_app:<password>@<host>/tessera?sslmode=require``
